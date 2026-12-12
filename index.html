@@ -1,0 +1,237 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Krimo</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f0f2f5;
+}
+header {
+  background: #1877f2;
+  color: white;
+  padding: 18px;
+  font-size: 30px;
+  font-weight: bold;
+  text-align: center;
+}
+.container {
+  max-width: 600px;
+  margin: 20px auto;
+  padding: 10px;
+}
+.card, .post {
+  background: white;
+  padding: 18px;
+  margin-bottom: 15px;
+  border-radius: 10px;
+  box-shadow: 0 1px 4px #ccc;
+}
+textarea, input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  font-size: 16px;
+  margin: 8px 0;
+}
+textarea { resize: vertical; }
+button {
+  border: 0;
+  border-radius: 7px;
+  padding: 11px 18px;
+  cursor: pointer;
+  font-size: 15px;
+  margin: 4px;
+}
+.publish {
+  background: #1877f2;
+  color: white;
+  width: 100%;
+  font-weight: bold;
+}
+.actions {
+  border-top: 1px solid #ddd;
+  margin-top: 12px;
+  padding-top: 10px;
+  display: flex;
+  justify-content: space-around;
+}
+.actions button {
+  background: #f0f2f5;
+  color: #1877f2;
+}
+.name { font-weight: bold; color: #1877f2; }
+.comment { background: #f0f2f5; padding: 9px; border-radius: 8px; margin-top: 7px; }
+</style>
+</head>
+<body>
+
+<header>Krimo</header>
+
+<div class="container">
+
+<div class="card">
+  <h3>مرحباً بك في Krimo 👋</h3>
+  <input id="name" placeholder="اكتب اسمك">
+  <textarea id="postText" rows="3" placeholder="بماذا تفكر؟"></textarea>
+  <input id="imageInput" type="file" accept="image/*">
+
+  <button class="publish" onclick="publishPost()">نشر</button>
+</div>
+
+<div id="posts"></div>
+
+</div>
+
+<script>
+let savedPosts = JSON.parse(localStorage.getItem("krimo_posts") || "[]");
+
+function savePosts() {
+  localStorage.setItem("krimo_posts", JSON.stringify(savedPosts));
+}
+
+function renderPost(data) {
+  const post = document.createElement("div");
+  post.className = "post";
+
+  const author = document.createElement("div");
+  author.className = "name";
+  author.textContent = data.name;
+
+  const content = document.createElement("p");
+  content.textContent = data.message;
+
+  if (data.image) {
+    const photo = document.createElement("img");
+    photo.src = data.image;
+    photo.style.maxWidth = "100%";
+    photo.style.borderRadius = "10px";
+    photo.style.marginTop = "10px";
+    post.appendChild(photo);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "actions";
+
+  const like = document.createElement("button");
+  like.textContent = "👍 إعجاب " + data.likes;
+  like.onclick = function() {
+    data.likes++;
+    like.textContent = "👍 إعجاب " + data.likes;
+    savePosts();
+  };
+
+  const commentButton = document.createElement("button");
+  commentButton.textContent = "💬 تعليق";
+
+  const commentInput = document.createElement("input");
+  commentInput.placeholder = "اكتب تعليقاً";
+
+  const comments = document.createElement("div");
+
+  data.comments.forEach(function(value) {
+    const item = document.createElement("div");
+    item.className = "comment";
+    item.textContent = value;
+    comments.appendChild(item);
+  });
+
+  commentButton.onclick = function() {
+    const value = commentInput.value.trim();
+    if (!value) return;
+
+    data.comments.push(value);
+    savePosts();
+
+    const item = document.createElement("div");
+    item.className = "comment";
+    item.textContent = value;
+    comments.appendChild(item);
+    commentInput.value = "";
+  };
+
+const deleteButton = document.createElement("button");
+deleteButton.textContent = "🗑️ حذف";
+
+deleteButton.onclick = function() {
+  if (!confirm("هل تريد حذف هذا المنشور؟")) return;
+
+  const index = savedPosts.indexOf(data);
+  if (index !== -1) {
+    savedPosts.splice(index, 1);
+    savePosts();
+    post.remove();
+  }
+};
+
+actions.append(like, commentButton, deleteButton);  post.append(author, content, actions, commentInput, comments);
+  document.getElementById("posts").prepend(post);
+}
+
+async function publishPost() {
+  const name = document.getElementById("name").value.trim() || "زائر Krimo";
+  const message = document.getElementById("postText").value.trim();
+  const file = document.getElementById("imageInput").files[0];
+
+  if (!message && !file) {
+    alert("اكتب شيئاً أو اختر صورة");
+    return;
+  }
+
+  let imageData = "";
+
+  if (file) {
+    imageData = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = function() {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.createElement("canvas");
+          const scale = Math.min(1, 900 / img.width);
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.75));
+        };
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  const data = {
+    name: name,
+    message: message,
+    image: imageData,
+    likes: 0,
+    comments: []
+  };
+
+  savedPosts.unshift(data);
+
+  try {
+    savePosts();
+    renderPost(data);
+    document.getElementById("postText").value = "";
+    document.getElementById("imageInput").value = "";
+  } catch (error) {
+    savedPosts.shift();
+    alert("الصورة كبيرة أو مساحة التخزين ممتلئة. جرّب صورة أصغر.");
+  }
+}
+
+for (let i = savedPosts.length - 1; i >= 0; i--) {
+  renderPost(savedPosts[i]);
+}
+</script>
+
+</body>
+</html>
