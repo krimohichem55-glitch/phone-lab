@@ -75,6 +75,10 @@ button {
 
 <header>Krimo</header>
 
+<div style="text-align:center; background:white; padding:12px; margin:10px; border-radius:10px;">
+  <span>👥 زوار Krimo</span>
+  <div id="visitor-count" style="font-size:24px; font-weight:bold; color:#1877f2;">جارٍ التحميل...</div>
+</div>
 <div class="container">
 
 <div class="card">
@@ -233,7 +237,20 @@ for (let i = savedPosts.length - 1; i >= 0; i--) {
   renderPost(savedPosts[i]);
 }
 </script>
+<script>
+fetch("https://krimo.goatcounter.com/counter/TOTAL.json")
+  .then(response => {
+    if (!response.ok) throw new Error("Counter error");
+    return response.json();
+  })
+  .then(data => {
+    document.getElementById("visitor-count").textContent = data.count;
+  })
+  .catch(() => {
+    document.getElementById("visitor-count").textContent = "غير متاح";
+  });
+</script>
 <script data-goatcounter="https://krimo.goatcounter.com/count"
-        async src="//gc.zgo.at/count.js"></script>
+async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>
