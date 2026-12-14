@@ -124,13 +124,47 @@ function renderPost(data) {
   const actions = document.createElement("div");
   actions.className = "actions";
 
-  const like = document.createElement("button");
-  like.textContent = "👍 إعجاب " + data.likes;
-  like.onclick = function() {
-    data.likes++;
-    like.textContent = "👍 إعجاب " + data.likes;
+  if (!data.reactions) {
+    data.reactions = {
+      "👍": 0,
+      "❤️": 0,
+      "😂": 0,
+      "😡": 0,
+      "😮": 0,
+      "😢": 0
+    };
+  }
+
+  if (!data.myReaction) data.myReaction = "";
+
+  const reactionButton = document.createElement("button");
+  const reactionDisplay = document.createElement("div");
+
+  function updateReactions() {
+    reactionButton.textContent = data.myReaction || "👍 تفاعل";
+    reactionDisplay.textContent = Object.entries(data.reactions)
+      .map(([emoji, count]) => emoji + " " + count)
+      .join("   ");
+  }
+
+  reactionButton.onclick = function() {
+    const choice = prompt("اختر: 👍 ❤️ 😂 😡 😮 😢");
+
+    if (!Object.hasOwn(data.reactions, choice)) return;
+
+    if (data.myReaction) {
+      data.reactions[data.myReaction]--;
+    }
+
+    data.myReaction = choice;
+    data.reactions[choice]++;
+
+    updateReactions();
     savePosts();
   };
+
+  updateReactions();
+  actions.append(reactionButton, reactionDisplay);
 
   const commentButton = document.createElement("button");
   commentButton.textContent = "💬 تعليق";
@@ -174,8 +208,10 @@ deleteButton.onclick = function() {
     post.remove();
   }
 };
+actions.append(commentButton, deleteButton);
 
-actions.append(like, commentButton, deleteButton);  post.append(author, content, actions, commentInput, comments);
+post.append(author, content, actions, commentInput, comments);
+
   document.getElementById("posts").prepend(post);
 }
 
