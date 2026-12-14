@@ -139,6 +139,7 @@ function renderPost(data) {
 
 
   const reactionButtons = document.createElement("div");
+  reactionButtons.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center;";
   const reactionDisplay = document.createElement("div");
 
   function updateReactions() {
@@ -146,6 +147,7 @@ function renderPost(data) {
     ["👍", "❤️", "😂", "😡", "😮", "😢"].forEach(function(emoji) {
       const button = document.createElement("button");
       button.type = "button";
+      button.style.cssText = "border:0;border-radius:18px;padding:7px 12px;background:#f0f2f5;color:#65676b;font-size:15px;font-weight:600;cursor:pointer;";
       button.textContent = emoji + " " + data.reactions[emoji];
       button.onclick = function() {
         if (data.myReaction === emoji) {
@@ -159,7 +161,10 @@ function renderPost(data) {
         updateReactions();
         savePosts();
       };
-      if (data.myReaction === emoji) button.style.background = "#dbeafe";
+      if (data.myReaction === emoji) {
+        button.style.background = "#e7f3ff";
+        button.style.color = "#1877f2";
+      }
       reactionButtons.appendChild(button);
     });
     reactionDisplay.textContent = "إجمالي التفاعلات: " +
