@@ -137,34 +137,38 @@ function renderPost(data) {
 
   if (!data.myReaction) data.myReaction = "";
 
-  const reactionButton = document.createElement("button");
+
+  const reactionButtons = document.createElement("div");
   const reactionDisplay = document.createElement("div");
 
   function updateReactions() {
-    reactionButton.textContent = data.myReaction || "👍 تفاعل";
-    reactionDisplay.textContent = Object.entries(data.reactions)
-      .map(([emoji, count]) => emoji + " " + count)
-      .join("   ");
+    reactionButtons.innerHTML = "";
+    ["👍", "❤️", "😂", "😡", "😮", "😢"].forEach(function(emoji) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = emoji + " " + data.reactions[emoji];
+      button.onclick = function() {
+        if (data.myReaction === emoji) {
+          data.reactions[emoji]--;
+          data.myReaction = "";
+        } else {
+          if (data.myReaction) data.reactions[data.myReaction]--;
+          data.myReaction = emoji;
+          data.reactions[emoji]++;
+        }
+        updateReactions();
+        savePosts();
+      };
+      if (data.myReaction === emoji) button.style.background = "#dbeafe";
+      reactionButtons.appendChild(button);
+    });
+    reactionDisplay.textContent = "إجمالي التفاعلات: " +
+      Object.values(data.reactions).reduce((a, b) => a + b, 0);
   }
 
-  reactionButton.onclick = function() {
-    const choice = prompt("اختر: 👍 ❤️ 😂 😡 😮 😢");
-
-    if (!Object.hasOwn(data.reactions, choice)) return;
-
-    if (data.myReaction) {
-      data.reactions[data.myReaction]--;
-    }
-
-    data.myReaction = choice;
-    data.reactions[choice]++;
-
-    updateReactions();
-    savePosts();
-  };
-
   updateReactions();
-  actions.append(reactionButton, reactionDisplay);
+  actions.append(reactionButtons, reactionDisplay);
+
 
   const commentButton = document.createElement("button");
   commentButton.textContent = "💬 تعليق";
