@@ -145,6 +145,7 @@ function savePosts() {
 function renderPost(data) {
   const post = document.createElement("div");
   post.className = "post";
+  if (data.firestoreId) post.dataset.firestoreId = data.firestoreId;
 
   const author = document.createElement("div");
   author.className = "name";
@@ -250,8 +251,23 @@ function renderPost(data) {
 const deleteButton = document.createElement("button");
 deleteButton.textContent = "🗑️ حذف";
 
-deleteButton.onclick = function() {
+deleteButton.onclick = async function() {
   if (!confirm("هل تريد حذف هذا المنشور؟")) return;
+
+  if (data.firestoreId) {
+    const user = auth.currentUser;
+    if (!user || user.uid !== data.authorId) {
+      alert("لا يمكنك حذف منشور شخص آخر.");
+      return;
+    }
+    try {
+      await db.collection("posts").doc(data.firestoreId).delete();
+      post.remove();
+    } catch (error) {
+      alert("تعذر حذف المنشور: " + error.message);
+    }
+    return;
+  }
 
   const index = savedPosts.indexOf(data);
   if (index !== -1) {
@@ -274,6 +290,34 @@ async function publishPost() {
 
   if (!message && !file) {
     alert("اكتب شيئاً أو اختر صورة");
+    return;
+  }
+
+  if (!file) {
+    const user = auth.currentUser;
+    if (!user) {
+      alert("سجّل الدخول أولاً لنشر منشور نصي.");
+      return;
+    }
+
+    if (message.length > 2000 || name.length > 40) {
+      alert("المنشور لا يتجاوز 2000 حرف والاسم 40 حرفاً.");
+      return;
+    }
+
+    try {
+      await db.collection("posts").add({
+        authorId: user.uid,
+        authorName: name,
+        text: message,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+
+      document.getElementById("postText").value = "";
+      alert("تم نشر المنشور بنجاح.");
+    } catch (error) {
+      alert("تعذر نشر المنشور: " + error.message);
+    }
     return;
   }
 
@@ -353,6 +397,7 @@ async src="//gc.zgo.at/count.js"></script>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script>
 const firebaseConfig = {
   apiKey: "AIzaSyDs1V3nbRoP7jsIYoYASa22l3GmzdysBHo",
@@ -366,6 +411,40 @@ const firebaseConfig = {
 
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
+const db = firebase.firestore();
+
+const renderedFirestorePostIds = new Set();
+
+db.collection("posts").orderBy("createdAt", "asc").onSnapshot(snapshot => {
+  snapshot.docChanges().forEach(change => {
+    const postId = change.doc.id;
+
+    if (change.type === "added" && !renderedFirestorePostIds.has(postId)) {
+      const d = change.doc.data();
+      renderedFirestorePostIds.add(postId);
+
+      renderPost({
+        name: d.authorName,
+        message: d.text,
+        image: "",
+        likes: 0,
+        comments: [],
+        firestoreId: postId,
+        authorId: d.authorId
+      });
+    }
+
+    if (change.type === "removed") {
+      const element = document.querySelector(
+        '[data-firestore-id="' + postId + '"]'
+      );
+      if (element) element.remove();
+      renderedFirestorePostIds.delete(postId);
+    }
+  });
+}, error => {
+  console.error("Firestore posts error:", error);
+});
 
 function getAuthValues() {
   return {
@@ -380,15 +459,25 @@ function showAuthMessage(message) {
 
 async function registerAccount() {
   const {email, password} = getAuthValues();
+
   if (!email || password.length < 6) {
     showAuthMessage("أدخل البريد وكلمة مرور من 6 أحرف على الأقل.");
     return;
   }
+
   try {
-    await auth.createUserWithEmailAndPassword(email, password);
-    showAuthMessage("تم إنشاء الحساب بنجاح.");
+    const credential = await auth.createUserWithEmailAndPassword(email, password);
+    const user = credential.user;
+
+    await db.collection("users").doc(user.uid).set({
+      email: user.email,
+      role: "user",
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+
+    showAuthMessage("تم إنشاء الحساب وحفظ بياناته بنجاح.");
   } catch (error) {
-    showAuthMessage("تعذر إنشاء الحساب: " + error.message);
+    showAuthMessage("تعذر إكمال التسجيل: " + error.message);
   }
 }
 
