@@ -340,5 +340,81 @@ fetch("https://krimo.goatcounter.com/counter/TOTAL.json")
 </script>
 <script data-goatcounter="https://krimo.goatcounter.com/count"
 async src="//gc.zgo.at/count.js"></script>
+
+<div id="firebase-auth-box" class="card" style="margin:15px auto;max-width:600px">
+  <h3>🔐 حساب Souidania</h3>
+  <input id="auth-email" type="email" placeholder="البريد الإلكتروني">
+  <input id="auth-password" type="password" placeholder="كلمة المرور">
+  <button onclick="registerAccount()">إنشاء حساب</button>
+  <button onclick="loginAccount()">تسجيل الدخول</button>
+  <button onclick="logoutAccount()">تسجيل الخروج</button>
+  <p id="auth-status">غير مسجل الدخول</p>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDs1V3nbRoP7jsIYoYASa22l3GmzdysBHo",
+  authDomain: "souidania-386dd.firebaseapp.com",
+  projectId: "souidania-386dd",
+  storageBucket: "souidania-386dd.firebasestorage.app",
+  messagingSenderId: "315482912324",
+  appId: "1:315482912324:web:02e278f7f39a86e5246e11",
+  measurementId: "G-K7GJBW7YRY"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+
+function getAuthValues() {
+  return {
+    email: document.getElementById("auth-email").value.trim(),
+    password: document.getElementById("auth-password").value
+  };
+}
+
+function showAuthMessage(message) {
+  document.getElementById("auth-status").textContent = message;
+}
+
+async function registerAccount() {
+  const {email, password} = getAuthValues();
+  if (!email || password.length < 6) {
+    showAuthMessage("أدخل البريد وكلمة مرور من 6 أحرف على الأقل.");
+    return;
+  }
+  try {
+    await auth.createUserWithEmailAndPassword(email, password);
+    showAuthMessage("تم إنشاء الحساب بنجاح.");
+  } catch (error) {
+    showAuthMessage("تعذر إنشاء الحساب: " + error.message);
+  }
+}
+
+async function loginAccount() {
+  const {email, password} = getAuthValues();
+  try {
+    await auth.signInWithEmailAndPassword(email, password);
+    showAuthMessage("تم تسجيل الدخول.");
+  } catch (error) {
+    showAuthMessage("تعذر تسجيل الدخول: " + error.message);
+  }
+}
+
+async function logoutAccount() {
+  try {
+    await auth.signOut();
+    showAuthMessage("تم تسجيل الخروج.");
+  } catch (error) {
+    showAuthMessage("حدث خطأ أثناء تسجيل الخروج.");
+  }
+}
+
+auth.onAuthStateChanged(user => {
+  showAuthMessage(user ? "مسجل الدخول: " + user.email : "غير مسجل الدخول");
+});
+</script>
+
 </body>
 </html>
