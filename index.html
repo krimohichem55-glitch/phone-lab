@@ -166,57 +166,187 @@ function renderPost(data) {
   const actions = document.createElement("div");
   actions.className = "actions";
 
-  if (!data.reactions) {
-    data.reactions = {
-      "👍": 0,
-      "❤️": 0,
-      "😂": 0,
-      "😡": 0,
-      "😮": 0,
-      "😢": 0
-    };
-  }
 
-  if (!data.myReaction) data.myReaction = "";
+  const reactionEmojis = ["👍", "❤️", "😂", "😡", "😮", "😢"];
+  const reactionNames = {
+    "👍": "أعجبني",
+    "❤️": "أحببته",
+    "😂": "أضحكني",
+    "😡": "أغضبني",
+    "😮": "أدهشني",
+    "😢": "أحزنني"
+  };
 
+  data.reactions = data.reactions || {};
+  reactionEmojis.forEach(e => {
+    if (typeof data.reactions[e] !== "number") data.reactions[e] = 0;
+  });
+  data.myReaction = data.myReaction || "";
 
   const reactionButtons = document.createElement("div");
   reactionButtons.className = "reaction-buttons";
-  reactionButtons.style.cssText = "display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center;";
+  reactionButtons.style.cssText =
+    "display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center;";
+
+  const mainReactionButton = document.createElement("button");
+  mainReactionButton.type = "button";
+  mainReactionButton.style.cssText =
+    "border:0;border-radius:20px;padding:9px 16px;background:#f0f2f5;color:#65676b;font-size:15px;font-weight:600;cursor:pointer;";
+
+  const reactionPicker = document.createElement("div");
+  reactionPicker.style.cssText =
+    "display:none;gap:8px;flex-wrap:wrap;padding:9px;margin:5px 0;background:#fff;border:1px solid #ddd;border-radius:25px;";
+
   const reactionDisplay = document.createElement("div");
   reactionDisplay.className = "reaction-display";
 
   function updateReactions() {
-    reactionButtons.innerHTML = "";
-    ["👍", "❤️", "😂", "😡", "😮", "😢"].forEach(function(emoji) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.style.cssText = "border:0;border-radius:18px;padding:7px 12px;background:#f0f2f5;color:#65676b;font-size:15px;font-weight:600;cursor:pointer;";
-      button.textContent = emoji + " " + data.reactions[emoji];
-      button.onclick = function() {
-        if (data.myReaction === emoji) {
-          data.reactions[emoji]--;
-          data.myReaction = "";
-        } else {
-          if (data.myReaction) data.reactions[data.myReaction]--;
-          data.myReaction = emoji;
-          data.reactions[emoji]++;
-        }
-        updateReactions();
-        savePosts();
+    const selected = data.myReaction;
+    mainReactionButton.textContent = selected
+      ? selected + " " + reactionNames[selected]
+      : "👍 أعجبني";
+
+    mainReactionButton.style.background = selected ? "#e7f3ff" : "#f0f2f5";
+    mainReactionButton.style.color = selected ? "#1877f2" : "#65676b";
+
+    reactionPicker.innerHTML = "";
+
+    reactionEmojis.forEach(function(emoji) {
+      const choice = document.createElement("button");
+      choice.type = "button";
+      choice.textContent = emoji;
+      choice.title = reactionNames[emoji];
+      choice.style.cssText =
+        "border:0;border-radius:50%;padding:8px;background:" +
+        (selected === emoji ? "#dbeafe" : "#f0f2f5") +
+        ";font-size:23px;cursor:pointer;";
+
+      choice.onclick = function() {
+        reactionPicker.style.display = "none";
+        chooseReaction(emoji);
       };
-      if (data.myReaction === emoji) {
-        button.style.background = "#e7f3ff";
-        button.style.color = "#1877f2";
-      }
-      reactionButtons.appendChild(button);
+
+      reactionPicker.appendChild(choice);
     });
-    reactionDisplay.textContent = "إجمالي التفاعلات: " +
-      Object.values(data.reactions).reduce((a, b) => a + b, 0);
+
+    reactionDisplay.textContent =
+      reactionEmojis.filter(e => data.reactions[e] > 0)
+        .map(e => e + " " + data.reactions[e]).join("  ") +
+      "   | إجمالي التفاعلات: " +
+      reactionEmojis.reduce((sum, e) => sum + data.reactions[e], 0);
+  }
+
+  async function chooseReaction(emoji) {
+    if (data.firestoreId) {
+      const user = auth.currentUser;
+
+      if (!user) {
+        alert("سجّل الدخول أولاً للتفاعل مع المنشورات.");
+        return;
+      }
+
+      const reactionDoc = db.collection("posts")
+        .doc(data.firestoreId)
+        .collection("reactions")
+        .doc(user.uid);
+
+      try {
+        if (data.myReaction === emoji) {
+          await reactionDoc.delete();
+        } else {
+          await reactionDoc.set({ reaction: emoji });
+        }
+      } catch (error) {
+        alert("تعذر حفظ التفاعل: " + error.message);
+      }
+
+      return;
+    }
+
+    if (data.myReaction === emoji) {
+      data.reactions[emoji] = Math.max(0, data.reactions[emoji] - 1);
+      data.myReaction = "";
+    } else {
+      if (data.myReaction) {
+        data.reactions[data.myReaction] =
+          Math.max(0, data.reactions[data.myReaction] - 1);
+      }
+      data.myReaction = emoji;
+      data.reactions[emoji]++;
+    }
+
+    updateReactions();
+    savePosts();
+  }
+
+  let pressTimer = null;
+  let suppressNextClick = false;
+
+  mainReactionButton.addEventListener("pointerdown", function() {
+    suppressNextClick = false;
+
+    pressTimer = setTimeout(function() {
+      suppressNextClick = true;
+      reactionPicker.style.display = "flex";
+    }, 500);
+  });
+
+  function cancelLongPress() {
+    if (pressTimer) {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+    }
+  }
+
+  mainReactionButton.addEventListener("pointerup", cancelLongPress);
+  mainReactionButton.addEventListener("pointerleave", cancelLongPress);
+  mainReactionButton.addEventListener("pointercancel", cancelLongPress);
+  mainReactionButton.addEventListener("contextmenu", function(event) {
+    event.preventDefault();
+  });
+
+  mainReactionButton.addEventListener("click", function() {
+    if (suppressNextClick) {
+      suppressNextClick = false;
+      return;
+    }
+    chooseReaction("👍");
+  });
+
+  reactionButtons.append(mainReactionButton, reactionPicker);
+
+  if (data.firestoreId) {
+    db.collection("posts")
+      .doc(data.firestoreId)
+      .collection("reactions")
+      .onSnapshot(function(snapshot) {
+        const counts = {};
+        reactionEmojis.forEach(e => counts[e] = 0);
+
+        let myReaction = "";
+        const user = auth.currentUser;
+
+        snapshot.forEach(function(doc) {
+          const reaction = doc.data().reaction;
+          if (counts[reaction] !== undefined) {
+            counts[reaction]++;
+          }
+          if (user && doc.id === user.uid) {
+            myReaction = reaction;
+          }
+        });
+
+        data.reactions = counts;
+        data.myReaction = myReaction;
+        updateReactions();
+      }, function(error) {
+        console.error("Reactions listener error:", error);
+      });
   }
 
   updateReactions();
   actions.append(reactionButtons, reactionDisplay);
+
 
 
   const commentButton = document.createElement("button");
