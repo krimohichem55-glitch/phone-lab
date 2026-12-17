@@ -1,0 +1,27 @@
+{
+  "name": "souidania",
+  "version": "1.0.0",
+  "description": "My Python learning and testing projects",
+  "main": "souidania-check.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/krimohichem55-glitch/phone-lab.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "bugs": {
+    "url": "https://github.com/krimohichem55-glitch/phone-lab/issues"
+  },
+  "homepage": "https://github.com/krimohichem55-glitch/phone-lab#readme",
+  "private": true,
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0"
+  }
+}

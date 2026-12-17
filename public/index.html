@@ -1,0 +1,795 @@
+
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Souidania</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Arial, sans-serif;
+  background: #f0f2f5;
+}
+header {
+  background: #1877f2;
+  color: white;
+  padding: 18px;
+  font-size: 30px;
+  font-weight: bold;
+  text-align: center;
+}
+.container {
+  max-width: 600px;
+  margin: 20px auto;
+  padding: 10px;
+}
+.card, .post {
+  background: white;
+  padding: 18px;
+  margin-bottom: 15px;
+  border-radius: 10px;
+  box-shadow: 0 1px 4px #ccc;
+}
+textarea, input {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #ddd;
+  border-radius: 8px;
+  font-size: 16px;
+  margin: 8px 0;
+}
+textarea { resize: vertical; }
+button {
+  border: 0;
+  border-radius: 7px;
+  padding: 11px 18px;
+  cursor: pointer;
+  font-size: 15px;
+  margin: 4px;
+}
+.publish {
+  background: #1877f2;
+  color: white;
+  width: 100%;
+  font-weight: bold;
+}
+.actions {
+  border-top: 1px solid #ddd;
+  margin-top: 12px;
+  padding-top: 10px;
+  display: flex;
+  justify-content: space-around;
+}
+.actions button {
+  background: #f0f2f5;
+  color: #1877f2;
+}
+.name { font-weight: bold; color: #1877f2; }
+.comment { background: #f0f2f5; padding: 9px; border-radius: 8px; margin-top: 7px; }
+
+.reaction-buttons {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 5px !important;
+  width: 100% !important;
+  margin: 10px 0 !important;
+}
+.reaction-buttons button {
+  flex: 1 !important;
+  min-width: 0 !important;
+  padding: 9px 3px !important;
+  margin: 0 !important;
+  border: 1px solid #e4e6eb !important;
+  border-radius: 20px !important;
+  background: #f0f2f5 !important;
+  color: #65676b !important;
+  font-size: 14px !important;
+}
+.reaction-buttons button:active {
+  transform: scale(0.94);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-around;
+  align-items: center;
+}
+
+
+/* SOUIDANIA MOBILE DESIGN */
+body{background:#f0f2f5;font-family:Arial,sans-serif;margin:0}
+header{position:sticky;top:0;z-index:1000;background:#1877f2;color:white;padding:14px 16px;font-size:25px;text-align:right;box-shadow:0 2px 5px #0002}
+.container{width:100%;max-width:600px;margin:10px auto;padding:7px}
+.card,.post{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px #0002}
+textarea,input{max-width:100%;font-size:16px}
+button{min-height:38px;border-radius:8px}
+@media(max-width:600px){.container{padding:7px;margin:5px auto}.card,.post{padding:12px}.actions button{padding:9px 5px;font-size:13px}img{max-width:100%}}
+
+/* FACEBOOK STYLE - SOUIDANIA */
+body {
+  background: #f0f2f5;
+  color: #1c1e21;
+}
+.container {
+  max-width: 600px;
+}
+.card, .post {
+  background: #fff;
+  border: 1px solid #e4e6eb;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.12);
+  margin-bottom: 12px;
+}
+.post img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+textarea, input {
+  box-sizing: border-box;
+  background: #f0f2f5;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+}
+.publish {
+  background: #1877f2;
+  color: white;
+  border-radius: 8px;
+  font-weight: bold;
+}
+.actions {
+  border-top: 1px solid #e4e6eb;
+  padding-top: 8px;
+}
+.actions button {
+  color: #65676b;
+  background: #f0f2f5;
+  font-weight: bold;
+}
+
+</style>
+</head>
+<body>
+
+
+<header>Souidania</header>
+
+<div style="text-align:center; background:white; padding:12px; margin:10px; border-radius:10px;">
+  <span>👥 زوار Souidania</span>
+  <div id="visitor-count" style="font-size:24px; font-weight:bold; color:#1877f2;">جارٍ التحميل...</div>
+</div>
+<div class="container">
+
+<div class="card">
+  <h3>مرحباً بك في Souidania 👋</h3>
+  <input id="name" placeholder="اكتب اسمك">
+  <textarea id="postText" rows="3" placeholder="بماذا تفكر؟"></textarea>
+  <input id="imageInput" type="file" accept="image/*">
+
+  <button class="publish" onclick="publishPost()">نشر</button>
+</div>
+
+<div id="posts"></div>
+
+</div>
+
+<script>
+let savedPosts = JSON.parse(localStorage.getItem("souidania_posts") || "[]");
+
+function savePosts() {
+  localStorage.setItem("souidania_posts", JSON.stringify(savedPosts));
+}
+
+function renderPost(data) {
+  const post = document.createElement("div");
+  post.className = "post";
+  if (data.firestoreId) post.dataset.firestoreId = data.firestoreId;
+
+  const author = document.createElement("div");
+  author.className = "name";
+  author.textContent = data.name;
+
+  const content = document.createElement("p");
+  content.textContent = data.message;
+
+  if (data.image) {
+    const photo = document.createElement("img");
+    photo.src = data.image;
+    photo.style.maxWidth = "100%";
+    photo.style.borderRadius = "10px";
+    photo.style.marginTop = "10px";
+    post.appendChild(photo);
+  }
+
+  const actions = document.createElement("div");
+  actions.className = "actions";
+
+
+  const reactionEmojis = ["👍", "❤️", "😂", "😡", "😮", "😢"];
+  const reactionNames = {
+    "👍": "أعجبني",
+    "❤️": "أحببته",
+    "😂": "أضحكني",
+    "😡": "أغضبني",
+    "😮": "أدهشني",
+    "😢": "أحزنني"
+  };
+
+  data.reactions = data.reactions || {};
+  reactionEmojis.forEach(e => {
+    if (typeof data.reactions[e] !== "number") data.reactions[e] = 0;
+  });
+  data.myReaction = data.myReaction || "";
+
+  const reactionButtons = document.createElement("div");
+  reactionButtons.className = "reaction-buttons";
+  reactionButtons.style.cssText =
+    "display:flex;flex-wrap:wrap;gap:6px;margin:8px 0;align-items:center;";
+
+  const mainReactionButton = document.createElement("button");
+  mainReactionButton.type = "button";
+  mainReactionButton.style.cssText =
+    "border:0;border-radius:20px;padding:9px 16px;background:#f0f2f5;color:#65676b;font-size:15px;font-weight:600;cursor:pointer;";
+
+  const reactionPicker = document.createElement("div");
+  reactionPicker.style.cssText =
+    "display:none;gap:8px;flex-wrap:wrap;padding:9px;margin:5px 0;background:#fff;border:1px solid #ddd;border-radius:25px;";
+
+  const reactionDisplay = document.createElement("div");
+  reactionDisplay.className = "reaction-display";
+
+  function updateReactions() {
+    const selected = data.myReaction;
+    mainReactionButton.textContent = selected
+      ? selected + " " + reactionNames[selected]
+      : "👍 أعجبني";
+
+    mainReactionButton.style.background = selected ? "#e7f3ff" : "#f0f2f5";
+    mainReactionButton.style.color = selected ? "#1877f2" : "#65676b";
+
+    reactionPicker.innerHTML = "";
+
+    reactionEmojis.forEach(function(emoji) {
+      const choice = document.createElement("button");
+      choice.type = "button";
+      choice.textContent = emoji;
+      choice.title = reactionNames[emoji];
+      choice.style.cssText =
+        "border:0;border-radius:50%;padding:8px;background:" +
+        (selected === emoji ? "#dbeafe" : "#f0f2f5") +
+        ";font-size:23px;cursor:pointer;";
+
+      choice.onclick = function() {
+        reactionPicker.style.display = "none";
+        chooseReaction(emoji);
+      };
+
+      reactionPicker.appendChild(choice);
+    });
+
+    reactionDisplay.textContent =
+      reactionEmojis.filter(e => data.reactions[e] > 0)
+        .map(e => e + " " + data.reactions[e]).join("  ") +
+      "   | إجمالي التفاعلات: " +
+      reactionEmojis.reduce((sum, e) => sum + data.reactions[e], 0);
+  }
+
+  async function chooseReaction(emoji) {
+    if (data.firestoreId) {
+      const user = auth.currentUser;
+
+      if (!user) {
+        alert("سجّل الدخول أولاً للتفاعل مع المنشورات.");
+        return;
+      }
+
+      const reactionDoc = db.collection("posts")
+        .doc(data.firestoreId)
+        .collection("reactions")
+        .doc(user.uid);
+
+      try {
+        if (data.myReaction === emoji) {
+          await reactionDoc.delete();
+        } else {
+          await reactionDoc.set({ reaction: emoji });
+        }
+      } catch (error) {
+        alert("تعذر حفظ التفاعل: " + error.message);
+      }
+
+      return;
+    }
+
+    if (data.myReaction === emoji) {
+      data.reactions[emoji] = Math.max(0, data.reactions[emoji] - 1);
+      data.myReaction = "";
+    } else {
+      if (data.myReaction) {
+        data.reactions[data.myReaction] =
+          Math.max(0, data.reactions[data.myReaction] - 1);
+      }
+      data.myReaction = emoji;
+      data.reactions[emoji]++;
+    }
+
+    updateReactions();
+    savePosts();
+  }
+
+  let pressTimer = null;
+  let suppressNextClick = false;
+
+  mainReactionButton.addEventListener("pointerdown", function() {
+    suppressNextClick = false;
+
+    pressTimer = setTimeout(function() {
+      suppressNextClick = true;
+      reactionPicker.style.display = "flex";
+    }, 500);
+  });
+
+  function cancelLongPress() {
+    if (pressTimer) {
+      clearTimeout(pressTimer);
+      pressTimer = null;
+    }
+  }
+
+  mainReactionButton.addEventListener("pointerup", cancelLongPress);
+  mainReactionButton.addEventListener("pointerleave", cancelLongPress);
+  mainReactionButton.addEventListener("pointercancel", cancelLongPress);
+  mainReactionButton.addEventListener("contextmenu", function(event) {
+    event.preventDefault();
+  });
+
+  mainReactionButton.addEventListener("click", function() {
+    if (suppressNextClick) {
+      suppressNextClick = false;
+      return;
+    }
+    chooseReaction("👍");
+  });
+
+  reactionButtons.append(mainReactionButton, reactionPicker);
+
+  if (data.firestoreId) {
+    db.collection("posts")
+      .doc(data.firestoreId)
+      .collection("reactions")
+      .onSnapshot(function(snapshot) {
+        const counts = {};
+        reactionEmojis.forEach(e => counts[e] = 0);
+
+        let myReaction = "";
+        const user = auth.currentUser;
+
+        snapshot.forEach(function(doc) {
+          const reaction = doc.data().reaction;
+          if (counts[reaction] !== undefined) {
+            counts[reaction]++;
+          }
+          if (user && doc.id === user.uid) {
+            myReaction = reaction;
+          }
+        });
+
+        data.reactions = counts;
+        data.myReaction = myReaction;
+        updateReactions();
+      }, function(error) {
+        console.error("Reactions listener error:", error);
+      });
+  }
+
+  updateReactions();
+  actions.append(reactionButtons, reactionDisplay);
+
+
+
+  const commentButton = document.createElement("button");
+  commentButton.textContent = "💬 تعليق";
+
+  const commentInput = document.createElement("input");
+  commentInput.placeholder = "اكتب تعليقاً";
+
+  const comments = document.createElement("div");
+
+  data.comments.forEach(function(value) {
+    const item = document.createElement("div");
+    item.className = "comment";
+    item.textContent = value;
+    comments.appendChild(item);
+  });
+
+  commentButton.onclick = function() {
+    const value = commentInput.value.trim();
+    if (!value) return;
+
+    data.comments.push(value);
+    savePosts();
+
+    const item = document.createElement("div");
+    item.className = "comment";
+    item.textContent = value;
+    comments.appendChild(item);
+    commentInput.value = "";
+  };
+
+const deleteButton = document.createElement("button");
+deleteButton.textContent = "🗑️ حذف";
+
+deleteButton.onclick = async function() {
+  if (!confirm("هل تريد حذف هذا المنشور؟")) return;
+
+  if (data.firestoreId) {
+    const user = auth.currentUser;
+    if (!user || user.uid !== data.authorId) {
+      alert("لا يمكنك حذف منشور شخص آخر.");
+      return;
+    }
+    try {
+      await db.collection("posts").doc(data.firestoreId).delete();
+      post.remove();
+    } catch (error) {
+      alert("تعذر حذف المنشور: " + error.message);
+    }
+    return;
+  }
+
+  const index = savedPosts.indexOf(data);
+  if (index !== -1) {
+    savedPosts.splice(index, 1);
+    savePosts();
+    post.remove();
+  }
+};
+actions.append(commentButton, deleteButton);
+
+post.append(author, content, actions, commentInput, comments);
+
+  document.getElementById("posts").prepend(post);
+}
+
+async function publishPost() {
+  const name = document.getElementById("name").value.trim() || "زائر Souidania";
+  const message = document.getElementById("postText").value.trim();
+  const file = document.getElementById("imageInput").files[0];
+
+  if (!message && !file) {
+    alert("اكتب شيئاً أو اختر صورة");
+    return;
+  }
+
+  if (!file) {
+    const user = auth.currentUser;
+    if (!user) {
+      alert("سجّل الدخول أولاً لنشر منشور نصي.");
+      return;
+    }
+
+    if (message.length > 2000 || name.length > 40) {
+      alert("المنشور لا يتجاوز 2000 حرف والاسم 40 حرفاً.");
+      return;
+    }
+
+    try {
+      await db.collection("posts").add({
+        authorId: user.uid,
+        authorName: name,
+        text: message,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      });
+
+      document.getElementById("postText").value = "";
+      alert("تم نشر المنشور بنجاح.");
+    } catch (error) {
+      alert("تعذر نشر المنشور: " + error.message);
+    }
+    return;
+  }
+
+  let imageData = "";
+
+  if (file) {
+    imageData = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = function() {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.createElement("canvas");
+          const scale = Math.min(1, 900 / img.width);
+          canvas.width = img.width * scale;
+          canvas.height = img.height * scale;
+          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+          resolve(canvas.toDataURL("image/jpeg", 0.75));
+        };
+        img.onerror = reject;
+        img.src = reader.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
+  const data = {
+    name: name,
+    message: message,
+    image: imageData,
+    likes: 0,
+    comments: []
+  };
+
+  savedPosts.unshift(data);
+
+  try {
+    savePosts();
+    renderPost(data);
+    document.getElementById("postText").value = "";
+    document.getElementById("imageInput").value = "";
+  } catch (error) {
+    savedPosts.shift();
+    alert("الصورة كبيرة أو مساحة التخزين ممتلئة. جرّب صورة أصغر.");
+  }
+}
+
+for (let i = savedPosts.length - 1; i >= 0; i--) {
+  renderPost(savedPosts[i]);
+}
+</script>
+<script>
+fetch("https://krimo.goatcounter.com/counter/TOTAL.json")
+  .then(response => {
+    if (!response.ok) throw new Error("Counter error");
+    return response.json();
+  })
+  .then(data => {
+    document.getElementById("visitor-count").textContent = data.count;
+  })
+  .catch(() => {
+    document.getElementById("visitor-count").textContent = "غير متاح";
+  });
+</script>
+<script data-goatcounter="https://krimo.goatcounter.com/count"
+async src="//gc.zgo.at/count.js"></script>
+
+<div id="firebase-auth-box" class="card" style="margin:20px auto;max-width:420px;padding:20px;text-align:center">
+  <h2 style="color:#1877f2;margin-bottom:5px">Souidania</h2>
+  <p style="color:#65676b;margin-top:0">تواصل مع الناس وشارك لحظاتك</p>
+
+  <div style="display:flex;gap:8px;margin-bottom:15px">
+    <button type="button" id="auth-login-tab" onclick="setAuthMode('login')" style="flex:1">تسجيل الدخول</button>
+    <button type="button" id="auth-register-tab" onclick="setAuthMode('register')" style="flex:1">إنشاء حساب</button>
+  </div>
+
+  <div id="auth-name-wrap" style="display:none">
+    <input id="auth-name" type="text" placeholder="الاسم الكامل" maxlength="40" style="width:100%;margin:6px 0;padding:13px">
+  </div>
+
+  <input id="auth-email" type="email" placeholder="البريد الإلكتروني" style="width:100%;margin:6px 0;padding:13px">
+
+  <div style="display:flex;gap:6px;margin:6px 0">
+    <input id="auth-password" type="password" placeholder="كلمة المرور" style="flex:1;min-width:0;padding:13px">
+    <button type="button" onclick="toggleAuthPassword()">إظهار</button>
+  </div>
+
+  <button type="button" id="auth-login-btn" onclick="loginAccount()" style="width:100%;background:#1877f2;color:white;font-weight:bold;margin-top:10px">تسجيل الدخول</button>
+
+  <button type="button" id="auth-register-btn" onclick="registerAccount()" style="display:none;width:100%;background:#42b72a;color:white;font-weight:bold;margin-top:10px">إنشاء حساب جديد</button>
+
+  <button type="button" id="auth-reset-btn" onclick="resetPassword()" style="background:transparent;color:#1877f2;border:0;margin-top:12px">نسيت كلمة المرور؟</button>
+
+  <button type="button" onclick="logoutAccount()" style="width:100%;margin-top:8px">تسجيل الخروج</button>
+
+  <p id="auth-status" style="color:#65676b;margin-top:14px">غير مسجل الدخول</p>
+</div>
+
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<script>
+const firebaseConfig = {
+  apiKey: "AIzaSyDs1V3nbRoP7jsIYoYASa22l3GmzdysBHo",
+  authDomain: "souidania-386dd.firebaseapp.com",
+  projectId: "souidania-386dd",
+  storageBucket: "souidania-386dd.firebasestorage.app",
+  messagingSenderId: "315482912324",
+  appId: "1:315482912324:web:02e278f7f39a86e5246e11",
+  measurementId: "G-K7GJBW7YRY"
+};
+
+firebase.initializeApp(firebaseConfig);
+const auth = firebase.auth();
+const db = firebase.firestore();
+
+const renderedFirestorePostIds = new Set();
+
+db.collection("posts").orderBy("createdAt", "asc").onSnapshot(snapshot => {
+  snapshot.docChanges().forEach(change => {
+    const postId = change.doc.id;
+
+    if (change.type === "added" && !renderedFirestorePostIds.has(postId)) {
+      const d = change.doc.data();
+      renderedFirestorePostIds.add(postId);
+
+      renderPost({
+        name: d.authorName,
+        message: d.text,
+        image: "",
+        likes: 0,
+        comments: [],
+        firestoreId: postId,
+        authorId: d.authorId
+      });
+    }
+
+    if (change.type === "removed") {
+      const element = document.querySelector(
+        '[data-firestore-id="' + postId + '"]'
+      );
+      if (element) element.remove();
+      renderedFirestorePostIds.delete(postId);
+    }
+  });
+}, error => {
+  console.error("Firestore posts error:", error);
+});
+
+function setAuthMode(mode) {
+  const isRegister = mode === "register";
+
+  document.getElementById("auth-name-wrap").style.display =
+    isRegister ? "block" : "none";
+
+  document.getElementById("auth-login-btn").style.display =
+    isRegister ? "none" : "block";
+
+  document.getElementById("auth-register-btn").style.display =
+    isRegister ? "block" : "none";
+
+  document.getElementById("auth-reset-btn").style.display =
+    isRegister ? "none" : "inline-block";
+
+  document.getElementById("auth-login-tab").style.background =
+    isRegister ? "#e4e6eb" : "#1877f2";
+
+  document.getElementById("auth-login-tab").style.color =
+    isRegister ? "#1c1e21" : "white";
+
+  document.getElementById("auth-register-tab").style.background =
+    isRegister ? "#1877f2" : "#e4e6eb";
+
+  document.getElementById("auth-register-tab").style.color =
+    isRegister ? "white" : "#1c1e21";
+
+  showAuthMessage(
+    isRegister ? "أنشئ حسابك الجديد في Souidania." :
+    "مرحباً بك مجدداً في Souidania."
+  );
+}
+
+function toggleAuthPassword() {
+  const input = document.getElementById("auth-password");
+  const button = input.parentElement.querySelector("button");
+
+  if (input.type === "password") {
+    input.type = "text";
+    button.textContent = "إخفاء";
+  } else {
+    input.type = "password";
+    button.textContent = "إظهار";
+  }
+}
+
+async function resetPassword() {
+  const email = document.getElementById("auth-email").value.trim();
+
+  if (!email) {
+    showAuthMessage("أدخل بريدك الإلكتروني أولاً.");
+    return;
+  }
+
+  try {
+    await auth.sendPasswordResetEmail(email);
+    showAuthMessage("أرسلنا رابط استعادة كلمة المرور إلى بريدك الإلكتروني.");
+  } catch (error) {
+    showAuthMessage("تعذّر إرسال رابط الاستعادة: " + error.message);
+  }
+}
+
+function getAuthValues() {
+  return {
+    name: document.getElementById("auth-name").value.trim(),
+    email: document.getElementById("auth-email").value.trim(),
+    password: document.getElementById("auth-password").value
+  };
+}
+
+function showAuthMessage(message) {
+  document.getElementById("auth-status").textContent = message;
+}
+
+async function registerAccount() {
+  const {name, email, password} = getAuthValues();
+
+  if (!name || name.length > 40) {
+    showAuthMessage("أدخل اسمك الكامل، بحد أقصى 40 حرفاً.");
+    return;
+  }
+
+  if (!email || password.length < 6) {
+    showAuthMessage("أدخل البريد وكلمة مرور من 6 أحرف على الأقل.");
+    return;
+  }
+
+  try {
+    const credential = await auth.createUserWithEmailAndPassword(email, password);
+    const user = credential.user;
+
+    await user.updateProfile({
+      displayName: name
+    });
+
+    await db.collection("users").doc(user.uid).set({
+      email: user.email,
+      displayName: name,
+      role: "user",
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+
+    document.getElementById("name").value = name;
+    showAuthMessage("تم إنشاء حسابك وحفظ اسمك بنجاح.");
+  } catch (error) {
+    showAuthMessage("تعذر إكمال التسجيل: " + error.message);
+  }
+}
+
+async function loginAccount() {
+  const {email, password} = getAuthValues();
+
+  if (!email || !password) {
+    showAuthMessage("أدخل البريد الإلكتروني وكلمة المرور.");
+    return;
+  }
+
+  try {
+    const credential = await auth.signInWithEmailAndPassword(email, password);
+    const user = credential.user;
+
+    document.getElementById("name").value =
+      user.displayName || user.email.split("@")[0];
+
+    showAuthMessage("مرحباً بعودتك إلى Souidania.");
+  } catch (error) {
+    showAuthMessage("تعذر تسجيل الدخول: " + error.message);
+  }
+}
+
+async function logoutAccount() {
+  try {
+    await auth.signOut();
+    showAuthMessage("تم تسجيل الخروج.");
+  } catch (error) {
+    showAuthMessage("حدث خطأ أثناء تسجيل الخروج.");
+  }
+}
+
+auth.onAuthStateChanged(user => {
+  if (user) {
+    const name = user.displayName || user.email.split("@")[0];
+    document.getElementById("name").value = name;
+    showAuthMessage("مسجل الدخول: " + name);
+  } else {
+    document.getElementById("name").value = "";
+    showAuthMessage("غير مسجل الدخول");
+  }
+});
+</script>
+
+</body>
+</html>
