@@ -429,14 +429,25 @@ deleteButton.onclick = async function() {
 
   if (data.firestoreId) {
     const user = auth.currentUser;
-    if (!user || user.uid !== data.authorId) {
-      alert("لا يمكنك حذف منشور شخص آخر.");
+    if (!user) {
+      alert("سجّل الدخول أولاً.");
       return;
     }
+
     try {
+      const userDoc = await db.collection("users").doc(user.uid).get();
+      const isAdmin = userDoc.exists && userDoc.data().role === "admin";
+      const isOwner = user.uid === data.authorId;
+
+      if (!isOwner && !isAdmin) {
+        alert("لا يمكنك حذف منشور شخص آخر.");
+        return;
+      }
+
       await db.collection("posts").doc(data.firestoreId).delete();
       post.remove();
     } catch (error) {
+      console.error("خطأ أثناء حذف المنشور:", error);
       alert("تعذر حذف المنشور: " + error.message);
     }
     return;
