@@ -1,147 +1,44 @@
 
-<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Krimo</title>
-<style>
-* { box-sizing: border-box; }
-body {
-  margin: 0;
-  font-family: Arial, sans-serif;
-  background: #f0f2f5;
-}
-header {
-  background: #1877f2;
-  color: white;
-  padding: 18px;
-  font-size: 30px;
-  font-weight: bold;
-  text-align: center;
-}
-.container {
-  max-width: 600px;
-  margin: 20px auto;
-  padding: 10px;
-}
-.card, .post {
-  background: white;
-  padding: 18px;
-  margin-bottom: 15px;
-  border-radius: 10px;
-  box-shadow: 0 1px 4px #ccc;
-}
-textarea, input {
-  width: 100%;
-  padding: 12px;
-  border: 1px solid #ddd;
-  border-radius: 8px;
-  font-size: 16px;
-  margin: 8px 0;
-}
-textarea { resize: vertical; }
-button {
-  border: 0;
-  border-radius: 7px;
-  padding: 11px 18px;
-  cursor: pointer;
-  font-size: 15px;
-  margin: 4px;
-}
-.publish {
-  background: #1877f2;
-  color: white;
-  width: 100%;
-  font-weight: bold;
-}
-.actions {
-  border-top: 1px solid #ddd;
-  margin-top: 12px;
-  padding-top: 10px;
-  display: flex;
-  justify-content: space-around;
-}
-.actions button {
-  background: #f0f2f5;
-  color: #1877f2;
-}
-.name { font-weight: bold; color: #1877f2; }
-.comment { background: #f0f2f5; padding: 9px; border-radius: 8px; margin-top: 7px; }
-</style>
-</head>
-<body>
+name: Build Souidania Android APK
 
-<header>Krimo</header>
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
 
-<div class="container">
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
 
-<div class="card">
-  <h3>مرحباً بك في Krimo 👋</h3>
-  <input id="name" placeholder="اكتب اسمك">
-  <textarea id="postText" rows="3" placeholder="بماذا تفكر؟"></textarea>
-  <button class="publish" onclick="publishPost()">نشر</button>
-</div>
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
 
-<div id="posts"></div>
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
 
-</div>
+      - name: Install dependencies
+        run: npm ci
 
-<script>
-function publishPost() {
-  const name = document.getElementById("name").value.trim() || "زائر Krimo";
-  const message = document.getElementById("postText").value.trim();
+      - name: Sync Capacitor Android
+        run: npx cap sync android
 
-  if (!message) {
-    alert("اكتب شيئاً قبل النشر");
-    return;
-  }
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
 
-  const post = document.createElement("div");
-  post.className = "post";
-
-  const author = document.createElement("div");
-  author.className = "name";
-  author.textContent = name;
-
-  const content = document.createElement("p");
-  content.textContent = message;
-
-  const actions = document.createElement("div");
-  actions.className = "actions";
-
-  const like = document.createElement("button");
-  like.textContent = "👍 إعجاب 0";
-  let likes = 0;
-  like.onclick = function() {
-    likes++;
-    like.textContent = "👍 إعجاب " + likes;
-  };
-
-  const commentButton = document.createElement("button");
-  commentButton.textContent = "💬 تعليق";
-
-  const commentInput = document.createElement("input");
-  commentInput.placeholder = "اكتب تعليقاً";
-
-  const comments = document.createElement("div");
-
-  commentButton.onclick = function() {
-    const value = commentInput.value.trim();
-    if (!value) return;
-    const item = document.createElement("div");
-    item.className = "comment";
-    item.textContent = value;
-    comments.appendChild(item);
-    commentInput.value = "";
-  };
-
-  actions.append(like, commentButton);
-  post.append(author, content, actions, commentInput, comments);
-  document.getElementById("posts").prepend(post);
-  document.getElementById("postText").value = "";
-}
-</script>
-
-</body>
-</html>
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Souidania-APK
+          path: android/app/build/outputs/apk/debug/*.apk
