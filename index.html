@@ -771,6 +771,17 @@ async function logoutAccount() {
   }
 }
 
+window.testAdmin = async function() {
+  const user = auth.currentUser;
+  if (!user) { alert("غير مسجل الدخول"); return; }
+  try {
+    const doc = await db.collection("users").doc(user.uid).get();
+    alert("UID: " + user.uid + "\nالوثيقة موجودة: " + doc.exists + "\nالدور: " + (doc.exists ? doc.data().role : "غير موجود"));
+  } catch (error) {
+    alert("خطأ: " + error.message);
+  }
+};
+
 auth.onAuthStateChanged(user => {
   if (user) {
     const name = user.displayName || user.email.split("@")[0];
