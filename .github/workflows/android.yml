@@ -1,3 +1,4 @@
+
 name: Build Souidania Android APK
 
 on:
@@ -42,13 +43,4 @@ jobs:
         with:
           name: Souidania-APK
           path: android/app/build/outputs/apk/debug/*.apk
-        run: |
-          cd android
-          chmod +x gradlew
-          ./gradlew assembleDebug
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: Souidania-APK
-          path: android/app/build/outputs/apk/debug/*.apk
