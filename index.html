@@ -109,6 +109,49 @@ header{position:sticky;top:0;z-index:1000;background:#1877f2;color:white;padding
 textarea,input{max-width:100%;font-size:16px}
 button{min-height:38px;border-radius:8px}
 @media(max-width:600px){.container{padding:7px;margin:5px auto}.card,.post{padding:12px}.actions button{padding:9px 5px;font-size:13px}img{max-width:100%}}
+
+/* FACEBOOK STYLE - SOUIDANIA */
+body {
+  background: #f0f2f5;
+  color: #1c1e21;
+}
+.container {
+  max-width: 600px;
+}
+.card, .post {
+  background: #fff;
+  border: 1px solid #e4e6eb;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(0,0,0,.12);
+  margin-bottom: 12px;
+}
+.post img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 8px;
+}
+textarea, input {
+  box-sizing: border-box;
+  background: #f0f2f5;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+}
+.publish {
+  background: #1877f2;
+  color: white;
+  border-radius: 8px;
+  font-weight: bold;
+}
+.actions {
+  border-top: 1px solid #e4e6eb;
+  padding-top: 8px;
+}
+.actions button {
+  color: #65676b;
+  background: #f0f2f5;
+  font-weight: bold;
+}
+
 </style>
 </head>
 <body>
@@ -417,81 +460,62 @@ async function publishPost() {
   const name = document.getElementById("name").value.trim() || "زائر Souidania";
   const message = document.getElementById("postText").value.trim();
   const file = document.getElementById("imageInput").files[0];
+  const user = auth.currentUser;
+
+  if (!user) {
+    alert("سجّل الدخول أولاً للنشر.");
+    return;
+  }
 
   if (!message && !file) {
     alert("اكتب شيئاً أو اختر صورة");
     return;
   }
 
-  if (!file) {
-    const user = auth.currentUser;
-    if (!user) {
-      alert("سجّل الدخول أولاً لنشر منشور نصي.");
-      return;
-    }
-
-    if (message.length > 2000 || name.length > 40) {
-      alert("المنشور لا يتجاوز 2000 حرف والاسم 40 حرفاً.");
-      return;
-    }
-
-    try {
-      await db.collection("posts").add({
-        authorId: user.uid,
-        authorName: name,
-        text: message,
-        createdAt: firebase.firestore.FieldValue.serverTimestamp()
-      });
-
-      document.getElementById("postText").value = "";
-      alert("تم نشر المنشور بنجاح.");
-    } catch (error) {
-      alert("تعذر نشر المنشور: " + error.message);
-    }
+  if (message.length > 2000 || name.length > 40) {
+    alert("المنشور لا يتجاوز 2000 حرف والاسم 40 حرفاً.");
     return;
   }
 
-  let imageData = "";
-
-  if (file) {
-    imageData = await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = function() {
-        const img = new Image();
-        img.onload = function() {
-          const canvas = document.createElement("canvas");
-          const scale = Math.min(1, 900 / img.width);
-          canvas.width = img.width * scale;
-          canvas.height = img.height * scale;
-          canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-          resolve(canvas.toDataURL("image/jpeg", 0.75));
-        };
-        img.onerror = reject;
-        img.src = reader.result;
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  }
-
-  const data = {
-    name: name,
-    message: message,
-    image: imageData,
-    likes: 0,
-    comments: []
-  };
-
-  savedPosts.unshift(data);
-
   try {
-    savePosts();
-    renderPost(data);
+    let imageUrl = "";
+
+    if (file) {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("upload_preset", "souidania_upload");
+
+      const response = await fetch(
+        "https://api.cloudinary.com/v1_1/vghj0j1e/image/upload",
+        { method: "POST", body: formData }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error?.message || "فشل رفع الصورة");
+      }
+
+      imageUrl = result.secure_url;
+    }
+
+    const postData = {
+      authorId: user.uid,
+      authorName: name,
+      text: message,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    };
+
+    if (imageUrl) postData.image = imageUrl;
+
+    await db.collection("posts").add(postData);
+
     document.getElementById("postText").value = "";
     document.getElementById("imageInput").value = "";
+
+    alert("تم نشر المنشور بنجاح.");
   } catch (error) {
-    savedPosts.shift();
-    alert("الصورة كبيرة أو مساحة التخزين ممتلئة. جرّب صورة أصغر.");
+    alert("تعذر نشر المنشور: " + error.message);
   }
 }
 
@@ -515,14 +539,35 @@ fetch("https://krimo.goatcounter.com/counter/TOTAL.json")
 <script data-goatcounter="https://krimo.goatcounter.com/count"
 async src="//gc.zgo.at/count.js"></script>
 
-<div id="firebase-auth-box" class="card" style="margin:15px auto;max-width:600px">
-  <h3>🔐 حساب Souidania</h3>
-  <input id="auth-email" type="email" placeholder="البريد الإلكتروني">
-  <input id="auth-password" type="password" placeholder="كلمة المرور">
-  <button onclick="registerAccount()">إنشاء حساب</button>
-  <button onclick="loginAccount()">تسجيل الدخول</button>
-  <button onclick="logoutAccount()">تسجيل الخروج</button>
-  <p id="auth-status">غير مسجل الدخول</p>
+<div id="firebase-auth-box" class="card" style="margin:20px auto;max-width:420px;padding:20px;text-align:center">
+  <h2 style="color:#1877f2;margin-bottom:5px">Souidania</h2>
+  <p style="color:#65676b;margin-top:0">تواصل مع الناس وشارك لحظاتك</p>
+
+  <div style="display:flex;gap:8px;margin-bottom:15px">
+    <button type="button" id="auth-login-tab" onclick="setAuthMode('login')" style="flex:1">تسجيل الدخول</button>
+    <button type="button" id="auth-register-tab" onclick="setAuthMode('register')" style="flex:1">إنشاء حساب</button>
+  </div>
+
+  <div id="auth-name-wrap" style="display:none">
+    <input id="auth-name" type="text" placeholder="الاسم الكامل" maxlength="40" style="width:100%;margin:6px 0;padding:13px">
+  </div>
+
+  <input id="auth-email" type="email" placeholder="البريد الإلكتروني" style="width:100%;margin:6px 0;padding:13px">
+
+  <div style="display:flex;gap:6px;margin:6px 0">
+    <input id="auth-password" type="password" placeholder="كلمة المرور" style="flex:1;min-width:0;padding:13px">
+    <button type="button" onclick="toggleAuthPassword()">إظهار</button>
+  </div>
+
+  <button type="button" id="auth-login-btn" onclick="loginAccount()" style="width:100%;background:#1877f2;color:white;font-weight:bold;margin-top:10px">تسجيل الدخول</button>
+
+  <button type="button" id="auth-register-btn" onclick="registerAccount()" style="display:none;width:100%;background:#42b72a;color:white;font-weight:bold;margin-top:10px">إنشاء حساب جديد</button>
+
+  <button type="button" id="auth-reset-btn" onclick="resetPassword()" style="background:transparent;color:#1877f2;border:0;margin-top:12px">نسيت كلمة المرور؟</button>
+
+  <button type="button" onclick="logoutAccount()" style="width:100%;margin-top:8px">تسجيل الخروج</button>
+
+  <p id="auth-status" style="color:#65676b;margin-top:14px">غير مسجل الدخول</p>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -556,7 +601,7 @@ db.collection("posts").orderBy("createdAt", "asc").onSnapshot(snapshot => {
       renderPost({
         name: d.authorName,
         message: d.text,
-        image: "",
+        image: d.image || "",
         likes: 0,
         comments: [],
         firestoreId: postId,
@@ -576,8 +621,71 @@ db.collection("posts").orderBy("createdAt", "asc").onSnapshot(snapshot => {
   console.error("Firestore posts error:", error);
 });
 
+function setAuthMode(mode) {
+  const isRegister = mode === "register";
+
+  document.getElementById("auth-name-wrap").style.display =
+    isRegister ? "block" : "none";
+
+  document.getElementById("auth-login-btn").style.display =
+    isRegister ? "none" : "block";
+
+  document.getElementById("auth-register-btn").style.display =
+    isRegister ? "block" : "none";
+
+  document.getElementById("auth-reset-btn").style.display =
+    isRegister ? "none" : "inline-block";
+
+  document.getElementById("auth-login-tab").style.background =
+    isRegister ? "#e4e6eb" : "#1877f2";
+
+  document.getElementById("auth-login-tab").style.color =
+    isRegister ? "#1c1e21" : "white";
+
+  document.getElementById("auth-register-tab").style.background =
+    isRegister ? "#1877f2" : "#e4e6eb";
+
+  document.getElementById("auth-register-tab").style.color =
+    isRegister ? "white" : "#1c1e21";
+
+  showAuthMessage(
+    isRegister ? "أنشئ حسابك الجديد في Souidania." :
+    "مرحباً بك مجدداً في Souidania."
+  );
+}
+
+function toggleAuthPassword() {
+  const input = document.getElementById("auth-password");
+  const button = input.parentElement.querySelector("button");
+
+  if (input.type === "password") {
+    input.type = "text";
+    button.textContent = "إخفاء";
+  } else {
+    input.type = "password";
+    button.textContent = "إظهار";
+  }
+}
+
+async function resetPassword() {
+  const email = document.getElementById("auth-email").value.trim();
+
+  if (!email) {
+    showAuthMessage("أدخل بريدك الإلكتروني أولاً.");
+    return;
+  }
+
+  try {
+    await auth.sendPasswordResetEmail(email);
+    showAuthMessage("أرسلنا رابط استعادة كلمة المرور إلى بريدك الإلكتروني.");
+  } catch (error) {
+    showAuthMessage("تعذّر إرسال رابط الاستعادة: " + error.message);
+  }
+}
+
 function getAuthValues() {
   return {
+    name: document.getElementById("auth-name").value.trim(),
     email: document.getElementById("auth-email").value.trim(),
     password: document.getElementById("auth-password").value
   };
@@ -588,7 +696,12 @@ function showAuthMessage(message) {
 }
 
 async function registerAccount() {
-  const {email, password} = getAuthValues();
+  const {name, email, password} = getAuthValues();
+
+  if (!name || name.length > 40) {
+    showAuthMessage("أدخل اسمك الكامل، بحد أقصى 40 حرفاً.");
+    return;
+  }
 
   if (!email || password.length < 6) {
     showAuthMessage("أدخل البريد وكلمة مرور من 6 أحرف على الأقل.");
@@ -599,13 +712,19 @@ async function registerAccount() {
     const credential = await auth.createUserWithEmailAndPassword(email, password);
     const user = credential.user;
 
+    await user.updateProfile({
+      displayName: name
+    });
+
     await db.collection("users").doc(user.uid).set({
       email: user.email,
+      displayName: name,
       role: "user",
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     });
 
-    showAuthMessage("تم إنشاء الحساب وحفظ بياناته بنجاح.");
+    document.getElementById("name").value = name;
+    showAuthMessage("تم إنشاء حسابك وحفظ اسمك بنجاح.");
   } catch (error) {
     showAuthMessage("تعذر إكمال التسجيل: " + error.message);
   }
@@ -613,9 +732,20 @@ async function registerAccount() {
 
 async function loginAccount() {
   const {email, password} = getAuthValues();
+
+  if (!email || !password) {
+    showAuthMessage("أدخل البريد الإلكتروني وكلمة المرور.");
+    return;
+  }
+
   try {
-    await auth.signInWithEmailAndPassword(email, password);
-    showAuthMessage("تم تسجيل الدخول.");
+    const credential = await auth.signInWithEmailAndPassword(email, password);
+    const user = credential.user;
+
+    document.getElementById("name").value =
+      user.displayName || user.email.split("@")[0];
+
+    showAuthMessage("مرحباً بعودتك إلى Souidania.");
   } catch (error) {
     showAuthMessage("تعذر تسجيل الدخول: " + error.message);
   }
@@ -631,7 +761,14 @@ async function logoutAccount() {
 }
 
 auth.onAuthStateChanged(user => {
-  showAuthMessage(user ? "مسجل الدخول: " + user.email : "غير مسجل الدخول");
+  if (user) {
+    const name = user.displayName || user.email.split("@")[0];
+    document.getElementById("name").value = name;
+    showAuthMessage("مسجل الدخول: " + name);
+  } else {
+    document.getElementById("name").value = "";
+    showAuthMessage("غير مسجل الدخول");
+  }
 });
 </script>
 
