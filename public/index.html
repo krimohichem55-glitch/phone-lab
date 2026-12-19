@@ -598,6 +598,7 @@ async src="//gc.zgo.at/count.js"></script>
   <button type="button" onclick="logoutAccount()" style="width:100%;margin-top:8px">تسجيل الخروج</button>
 
   <p id="auth-status" style="color:#65676b;margin-top:14px">غير مسجل الدخول</p>
+  <button type="button" onclick="testAdmin()" style="width:100%;margin-top:8px;background:#e4e6eb;color:#1c1e21">فحص صلاحية المدير</button>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -789,6 +790,17 @@ async function logoutAccount() {
     showAuthMessage("حدث خطأ أثناء تسجيل الخروج.");
   }
 }
+
+window.testAdmin = async function() {
+  const user = auth.currentUser;
+  if (!user) { alert("غير مسجل الدخول"); return; }
+  try {
+    const doc = await db.collection("users").doc(user.uid).get();
+    alert("UID: " + user.uid + "\nالوثيقة موجودة: " + doc.exists + "\nالدور: " + (doc.exists ? doc.data().role : "غير موجود"));
+  } catch (error) {
+    alert("خطأ: " + error.message);
+  }
+};
 
 auth.onAuthStateChanged(user => {
   if (user) {
