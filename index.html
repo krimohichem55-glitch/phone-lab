@@ -170,6 +170,7 @@ textarea, input {
   <input id="name" placeholder="اكتب اسمك">
   <textarea id="postText" rows="3" placeholder="بماذا تفكر؟"></textarea>
   <input id="imageInput" type="file" accept="image/*">
+  <input id="videoInput" type="file" accept="video/mp4,video/quicktime,video/webm">
 
   <button class="publish" onclick="publishPost()">نشر</button>
 </div>
@@ -204,6 +205,19 @@ function renderPost(data) {
     photo.style.borderRadius = "10px";
     photo.style.marginTop = "10px";
     post.appendChild(photo);
+  }
+
+  if (data.video) {
+    const player = document.createElement("video");
+    player.src = data.video;
+    player.controls = true;
+    player.playsInline = true;
+    player.preload = "metadata";
+    player.style.width = "100%";
+    player.style.maxHeight = "500px";
+    player.style.borderRadius = "10px";
+    player.style.marginTop = "10px";
+    post.appendChild(player);
   }
 
   const actions = document.createElement("div");
@@ -470,7 +484,8 @@ post.append(author, content, actions, commentInput, comments);
 async function publishPost() {
   const name = document.getElementById("name").value.trim() || "زائر Souidania";
   const message = document.getElementById("postText").value.trim();
-  const file = document.getElementById("imageInput").files[0];
+  const imageFile = document.getElementById("imageInput").files[0];
+  const videoFile = document.getElementById("videoInput").files[0];
   const user = auth.currentUser;
 
   if (!user) {
@@ -478,8 +493,8 @@ async function publishPost() {
     return;
   }
 
-  if (!message && !file) {
-    alert("اكتب شيئاً أو اختر صورة");
+  if (!message && !imageFile && !videoFile) {
+    alert("اكتب شيئاً أو اختر صورة أو فيديو.");
     return;
   }
 
@@ -488,12 +503,36 @@ async function publishPost() {
     return;
   }
 
+  if (imageFile && !imageFile.type.startsWith("image/")) {
+    alert("الملف المختار ليس صورة صحيحة.");
+    return;
+  }
+
+  if (videoFile) {
+    const allowedTypes = [
+      "video/mp4",
+      "video/quicktime",
+      "video/webm"
+    ];
+
+    if (!allowedTypes.includes(videoFile.type)) {
+      alert("اختر فيديو بصيغة MP4 أو MOV أو WEBM.");
+      return;
+    }
+
+    if (videoFile.size > 100 * 1024 * 1024) {
+      alert("حجم الفيديو يجب ألا يتجاوز 100 ميغابايت.");
+      return;
+    }
+  }
+
   try {
     let imageUrl = "";
+    let videoUrl = "";
 
-    if (file) {
+    if (imageFile) {
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", imageFile);
       formData.append("upload_preset", "souidania_upload");
 
       const response = await fetch(
@@ -510,6 +549,25 @@ async function publishPost() {
       imageUrl = result.secure_url;
     }
 
+    if (videoFile) {
+      const formData = new FormData();
+      formData.append("file", videoFile);
+      formData.append("upload_preset", "souidania_video");
+
+      const response = await fetch(
+        "https://api.cloudinary.com/v1_1/vghj0j1e/video/upload",
+        { method: "POST", body: formData }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error?.message || "فشل رفع الفيديو");
+      }
+
+      videoUrl = result.secure_url;
+    }
+
     const postData = {
       authorId: user.uid,
       authorName: name,
@@ -518,11 +576,13 @@ async function publishPost() {
     };
 
     if (imageUrl) postData.image = imageUrl;
+    if (videoUrl) postData.video = videoUrl;
 
     await db.collection("posts").add(postData);
 
     document.getElementById("postText").value = "";
     document.getElementById("imageInput").value = "";
+    document.getElementById("videoInput").value = "";
 
     alert("تم نشر المنشور بنجاح.");
   } catch (error) {
@@ -613,6 +673,7 @@ db.collection("posts").orderBy("createdAt", "asc").onSnapshot(snapshot => {
         name: d.authorName,
         message: d.text,
         image: d.image || "",
+        video: d.video || "",
         likes: 0,
         comments: [],
         firestoreId: postId,
