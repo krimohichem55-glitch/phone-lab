@@ -152,6 +152,112 @@ textarea, input {
   font-weight: bold;
 }
 
+
+/* SOUIDANIA POST ACTIONS - FINAL LAYOUT */
+.post {
+  position: relative;
+}
+
+.actions {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  direction: ltr;
+  align-items: center;
+  gap: 5px;
+}
+
+.actions > .reaction-buttons {
+  grid-column: 1;
+  grid-row: 1;
+  width: auto !important;
+  min-width: 0;
+  margin: 0 !important;
+  justify-content: flex-start !important;
+}
+
+.actions > .reaction-buttons > button {
+  flex: 0 1 auto !important;
+}
+
+.actions > .reaction-display {
+  grid-column: 1;
+  grid-row: 2;
+  text-align: left;
+}
+
+.actions > button {
+  min-width: 0;
+  margin: 2px;
+}
+
+.actions > button:nth-of-type(1) {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.actions > button:nth-of-type(2) {
+  grid-column: 3;
+  grid-row: 1;
+}
+
+.actions > .post-menu {
+  position: absolute;
+  top: -48px;
+  right: 0;
+  z-index: 20;
+}
+
+.post-media img,
+.post-media video {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border-radius: 10px;
+  margin-top: 8px;
+}
+
+@media (max-width: 600px) {
+  .actions {
+    gap: 2px;
+  }
+  .actions > button {
+    padding: 8px 3px;
+    font-size: 12px;
+  }
+}
+
+
+/* SOUIDANIA POST MENU AND REACTION PICKER */
+.post-author-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+}
+.post-author-row > .name {
+  flex: 1;
+  min-width: 0;
+}
+.post-menu > button {
+  border: 0;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  font-size: 24px;
+  background: #f0f2f5;
+  cursor: pointer;
+}
+.actions > .reaction-buttons {
+  position: relative;
+  flex-wrap: nowrap !important;
+}
+.post-edit-box textarea {
+  direction: rtl;
+}
+
 </style>
 </head>
 <body>
@@ -196,7 +302,10 @@ function renderPost(data) {
   author.textContent = data.name;
 
   const content = document.createElement("p");
+  content.className = "post-content";
   content.textContent = data.message;
+  const media = document.createElement("div");
+  media.className = "post-media";
 
   if (data.image) {
     const photo = document.createElement("img");
@@ -204,7 +313,7 @@ function renderPost(data) {
     photo.style.maxWidth = "100%";
     photo.style.borderRadius = "10px";
     photo.style.marginTop = "10px";
-    post.appendChild(photo);
+    media.appendChild(photo);
   }
 
   if (data.video) {
@@ -217,7 +326,7 @@ function renderPost(data) {
     player.style.maxHeight = "500px";
     player.style.borderRadius = "10px";
     player.style.marginTop = "10px";
-    post.appendChild(player);
+    media.appendChild(player);
   }
 
   const actions = document.createElement("div");
@@ -252,7 +361,7 @@ function renderPost(data) {
 
   const reactionPicker = document.createElement("div");
   reactionPicker.style.cssText =
-    "display:none;gap:8px;flex-wrap:wrap;padding:9px;margin:5px 0;background:#fff;border:1px solid #ddd;border-radius:25px;";
+    "display:none;position:absolute;bottom:calc(100% + 8px);left:0;z-index:30;gap:8px;flex-wrap:nowrap;white-space:nowrap;padding:9px;background:#fff;border:1px solid #ddd;border-radius:25px;box-shadow:0 4px 16px #0002;";
 
   const reactionDisplay = document.createElement("div");
   reactionDisplay.className = "reaction-display";
@@ -477,6 +586,119 @@ deleteButton.onclick = async function() {
 
 actions.append(commentButton);
 
+
+const postMenu = document.createElement("div");
+postMenu.className = "post-menu";
+postMenu.style.cssText = "position:relative;display:inline-flex;align-items:center;";
+
+const menuButton = document.createElement("button");
+menuButton.type = "button";
+menuButton.textContent = "⋯";
+menuButton.title = "خيارات المنشور";
+menuButton.onclick = function() {
+  menuOverlay.style.display = "flex";
+};
+
+const menuItems = document.createElement("div");
+menuItems.style.cssText =
+  "width:100%;max-width:600px;box-sizing:border-box;background:white;border-radius:18px 18px 0 0;padding:20px 16px 30px;display:flex;flex-direction:column;gap:10px;";
+
+const menuOverlay = document.createElement("div");
+menuOverlay.style.cssText =
+  "display:none;position:fixed;inset:0;z-index:99999;background:#0008;align-items:flex-end;justify-content:center;";
+
+const closeMenuButton = document.createElement("button");
+closeMenuButton.type = "button";
+closeMenuButton.textContent = "✕ إغلاق";
+closeMenuButton.onclick = function() {
+  menuOverlay.style.display = "none";
+};
+
+const editButton = document.createElement("button");
+editButton.type = "button";
+editButton.textContent = "✏️ تعديل المنشور";
+
+editButton.onclick = function() {
+  const user = auth.currentUser;
+
+  if (!user || !data.firestoreId || user.uid !== data.authorId) {
+    alert("تعديل المنشور متاح لصاحبه فقط بعد تسجيل الدخول.");
+    return;
+  }
+
+  if (post.querySelector(".post-edit-box")) return;
+
+  menuOverlay.style.display = "none";
+
+  const editor = document.createElement("div");
+  editor.className = "post-edit-box";
+  editor.style.cssText =
+    "padding:12px;margin:10px 0;background:#f0f2f5;border-radius:10px;";
+
+  const textarea = document.createElement("textarea");
+  textarea.value = data.message || "";
+  textarea.maxLength = 2000;
+  textarea.style.cssText =
+    "width:100%;min-height:100px;box-sizing:border-box;padding:10px;border:1px solid #ddd;border-radius:8px;";
+
+  const saveButton = document.createElement("button");
+  saveButton.type = "button";
+  saveButton.textContent = "حفظ التعديل";
+
+  const cancelButton = document.createElement("button");
+  cancelButton.type = "button";
+  cancelButton.textContent = "إلغاء";
+
+  cancelButton.onclick = function() {
+    editor.remove();
+  };
+
+  saveButton.onclick = async function() {
+    const newText = textarea.value.trim();
+
+    if (!newText) {
+      alert("اكتب نص المنشور أولاً.");
+      return;
+    }
+
+    saveButton.disabled = true;
+
+    try {
+      await db.collection("posts")
+        .doc(data.firestoreId)
+        .update({ text: newText });
+
+      data.message = newText;
+      content.textContent = newText;
+      editor.remove();
+      alert("تم تعديل المنشور بنجاح.");
+    } catch (error) {
+      console.error("Post edit error:", error);
+      alert("تعذر تعديل المنشور: " + error.message);
+      saveButton.disabled = false;
+    }
+  };
+
+  editor.append(textarea, saveButton, cancelButton);
+  post.insertBefore(editor, media);
+  textarea.focus();
+};
+
+menuButton.onclick = function() {
+  menuOverlay.style.display = "flex";
+};
+
+menuOverlay.addEventListener("click", function(event) {
+  if (event.target === menuOverlay) {
+    menuOverlay.style.display = "none";
+  }
+});
+
+postMenu.appendChild(menuButton);
+menuOverlay.appendChild(menuItems);
+menuItems.append(closeMenuButton, editButton);
+
+
 const repostButton = document.createElement("button");
 repostButton.type = "button";
 repostButton.textContent = "🔁 إعادة نشر";
@@ -514,7 +736,7 @@ repostButton.onclick = async function() {
     alert("تعذرت إعادة النشر: " + error.message);
   }
 };
-actions.appendChild(repostButton);
+menuItems.appendChild(repostButton);
 
 const shareButton = document.createElement("button");
 shareButton.type = "button";
@@ -554,11 +776,15 @@ shareButton.onclick = async function() {
   }
 };
 actions.appendChild(shareButton);
-actions.appendChild(deleteButton);
+menuItems.appendChild(deleteButton);
+const authorRow = document.createElement("div");
+authorRow.className = "post-author-row";
+authorRow.append(author, postMenu);
 
 
 
-post.append(author, content, actions, commentInput, comments);
+post.append(authorRow, content, media, actions, commentInput, comments);
+post.appendChild(menuOverlay);
 
 if (data.isRepost && data.repostOf) {
   const originalCard = document.createElement("div");
@@ -821,6 +1047,15 @@ db.collection("posts").orderBy("createdAt", "asc").onSnapshot(snapshot => {
         isRepost: d.isRepost === true,
         repostOf: d.repostOf || ''
       });
+    }
+
+    if (change.type === "modified") {
+      const d = change.doc.data();
+      const element = document.querySelector(
+        '[data-firestore-id="' + postId + '"]'
+      );
+      const textElement = element && element.querySelector(".post-content");
+      if (textElement) textElement.textContent = d.text || "";
     }
 
     if (change.type === "removed") {
