@@ -474,9 +474,149 @@ deleteButton.onclick = async function() {
     post.remove();
   }
 };
-actions.append(commentButton, deleteButton);
+
+actions.append(commentButton);
+
+const repostButton = document.createElement("button");
+repostButton.type = "button";
+repostButton.textContent = "🔁 إعادة نشر";
+repostButton.onclick = async function() {
+  const user = auth.currentUser;
+  if (!user) {
+    alert("سجّل الدخول أولاً لإعادة النشر.");
+    return;
+  }
+  if (!data.firestoreId) {
+    alert("إعادة النشر متاحة لمنشورات Souidania المحفوظة فقط.");
+    return;
+  }
+
+  try {
+    const original = await db.collection("posts").doc(data.firestoreId).get();
+    if (!original.exists) {
+      alert("المنشور الأصلي لم يعد متاحاً.");
+      return;
+    }
+
+    await db.collection("posts").add({
+      authorId: user.uid,
+      authorName: user.displayName ||
+        document.getElementById("name").value.trim() || "عضو Souidania",
+      text: '',
+      createdAt: firebase.firestore.FieldValue.serverTimestamp(),
+      isRepost: true,
+      repostOf: data.firestoreId
+    });
+
+    alert("تمت إعادة النشر بنجاح.");
+  } catch (error) {
+    console.error("Repost error:", error);
+    alert("تعذرت إعادة النشر: " + error.message);
+  }
+};
+actions.appendChild(repostButton);
+
+const shareButton = document.createElement("button");
+shareButton.type = "button";
+shareButton.textContent = "↗️ مشاركة";
+shareButton.onclick = async function() {
+  if (!data.firestoreId) {
+    alert("رابط المشاركة غير متاح لهذا المنشور.");
+    return;
+  }
+
+  const url = "https://krimohichem55-glitch.github.io/phone-lab/#post-" +
+    encodeURIComponent(data.firestoreId);
+
+  try {
+    if (navigator.share) {
+      await navigator.share({
+        title: "منشور على Souidania",
+        text: "شاهد هذا المنشور على Souidania",
+        url: url
+      });
+    } else if (navigator.clipboard && navigator.clipboard.writeText) {
+      await navigator.clipboard.writeText(url);
+      alert("تم نسخ رابط المنشور.");
+    } else {
+      const field = document.createElement("textarea");
+      field.value = url;
+      document.body.appendChild(field);
+      field.select();
+      const copied = document.execCommand("copy");
+      field.remove();
+      alert(copied ? "تم نسخ رابط المنشور." : "انسخ هذا الرابط:\\n" + url);
+    }
+  } catch (error) {
+    if (error.name !== "AbortError") {
+      alert("تعذرت المشاركة: " + error.message);
+    }
+  }
+};
+actions.appendChild(shareButton);
+actions.appendChild(deleteButton);
+
+
 
 post.append(author, content, actions, commentInput, comments);
+
+if (data.isRepost && data.repostOf) {
+  const originalCard = document.createElement("div");
+  originalCard.style.cssText =
+    "border:1px solid #ddd;border-radius:10px;padding:12px;margin:10px 0;background:#f7f8fa;";
+
+  const label = document.createElement("div");
+  label.textContent = "المنشور الأصلي";
+  label.style.fontWeight = "bold";
+  originalCard.appendChild(label);
+
+  const originalBody = document.createElement("p");
+  originalBody.textContent = "جارٍ تحميل المنشور الأصلي...";
+  originalCard.appendChild(originalBody);
+  post.insertBefore(originalCard, actions);
+
+  db.collection("posts").doc(data.repostOf).get().then(function(original) {
+    if (!original.exists) {
+      originalBody.textContent = "المنشور الأصلي لم يعد متاحاً.";
+      return;
+    }
+
+    const originalData = original.data();
+    const originalAuthor = document.createElement("strong");
+    originalAuthor.textContent = originalData.authorName || "عضو Souidania";
+    originalCard.insertBefore(originalAuthor, originalBody);
+    originalBody.textContent = originalData.text || "";
+
+    if (originalData.image) {
+      const image = document.createElement("img");
+      image.src = originalData.image;
+      image.alt = "صورة المنشور الأصلي";
+      image.style.cssText =
+        "display:block;max-width:100%;border-radius:8px;margin-top:8px;";
+      originalCard.appendChild(image);
+    }
+
+    if (originalData.video) {
+      const video = document.createElement("video");
+      video.src = originalData.video;
+      video.controls = true;
+      video.playsInline = true;
+      video.style.cssText =
+        "display:block;width:100%;max-height:400px;border-radius:8px;margin-top:8px;";
+      originalCard.appendChild(video);
+    }
+  }).catch(function(error) {
+    console.error("Original repost load error:", error);
+    originalBody.textContent = "تعذر تحميل المنشور الأصلي.";
+  });
+}
+
+if (data.firestoreId && location.hash === "#post-" + data.firestoreId) {
+  setTimeout(function() {
+    post.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, 300);
+}
+
 
   document.getElementById("posts").prepend(post);
 }
@@ -639,7 +779,6 @@ async src="//gc.zgo.at/count.js"></script>
   <button type="button" onclick="logoutAccount()" style="width:100%;margin-top:8px">تسجيل الخروج</button>
 
   <p id="auth-status" style="color:#65676b;margin-top:14px">غير مسجل الدخول</p>
-  <button type="button" onclick="testAdmin()" style="width:100%;margin-top:8px;background:#e4e6eb;color:#1c1e21">فحص صلاحية المدير</button>
 </div>
 
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
@@ -678,7 +817,9 @@ db.collection("posts").orderBy("createdAt", "asc").onSnapshot(snapshot => {
         likes: 0,
         comments: [],
         firestoreId: postId,
-        authorId: d.authorId
+        authorId: d.authorId,
+        isRepost: d.isRepost === true,
+        repostOf: d.repostOf || ''
       });
     }
 
