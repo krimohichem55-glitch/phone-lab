@@ -340,6 +340,33 @@ function renderPost(data) {
     photo.style.maxWidth = "100%";
     photo.style.borderRadius = "10px";
     photo.style.marginTop = "10px";
+
+    // إظهار قائمة المنشور عند الضغط المطوّل على الصورة
+    let photoPressTimer = null;
+
+    photo.addEventListener("pointerdown", function(event) {
+      if (event.pointerType === "mouse" && event.button !== 0) return;
+
+      photoPressTimer = setTimeout(function() {
+        menuOverlay.style.display = "flex";
+      }, 650);
+    });
+
+    function cancelPhotoPress() {
+      if (photoPressTimer !== null) {
+        clearTimeout(photoPressTimer);
+        photoPressTimer = null;
+      }
+    }
+
+    photo.addEventListener("pointerup", cancelPhotoPress);
+    photo.addEventListener("pointercancel", cancelPhotoPress);
+    photo.addEventListener("pointerleave", cancelPhotoPress);
+
+    photo.addEventListener("contextmenu", function(event) {
+      event.preventDefault();
+      menuOverlay.style.display = "flex";
+    });
     media.appendChild(photo);
   }
 
@@ -424,9 +451,7 @@ function renderPost(data) {
 
     reactionDisplay.textContent =
       reactionEmojis.filter(e => data.reactions[e] > 0)
-        .map(e => e + " " + data.reactions[e]).join("  ") +
-      "   | إجمالي التفاعلات: " +
-      reactionEmojis.reduce((sum, e) => sum + data.reactions[e], 0);
+        .map(e => e + " " + data.reactions[e]).join("  ");
   }
 
   async function chooseReaction(emoji) {
@@ -543,12 +568,64 @@ function renderPost(data) {
 
 
   const commentButton = document.createElement("button");
-  commentButton.textContent = "💬 تعليق";
+  commentButton.textContent = "💬 تعليق (" + data.comments.length + ")";
 
   const commentInput = document.createElement("input");
   commentInput.placeholder = "اكتب تعليقاً";
 
+  const commentImageInput = document.createElement("input");
+  commentImageInput.type = "file";
+  commentImageInput.accept = "image/*";
+  commentImageInput.style.display = "none";
+
+  const commentImageButton = document.createElement("button");
+  commentImageButton.type = "button";
+  commentImageButton.textContent = "📷 صورة";
+  commentImageButton.onclick = function() {
+    commentImageInput.click();
+  };
+
+  commentImageInput.addEventListener("change", function() {
+    const file = commentImageInput.files[0];
+    if (file && (!file.type.startsWith("image/") ||
+                 file.size > 5 * 1024 * 1024)) {
+      alert("اختر صورة صحيحة لا يتجاوز حجمها 5 ميغابايت.");
+      commentImageInput.value = "";
+    }
+  });
+
   const comments = document.createElement("div");
+  comments.className = "post-comments";
+
+  const sendCommentButton = document.createElement("button");
+  sendCommentButton.type = "button";
+  sendCommentButton.textContent = "إرسال";
+
+  commentInput.style.display = "none";
+  comments.style.display = "none";
+  sendCommentButton.style.display = "none";
+
+  commentButton.type = "button";
+  let commentsOpen = false;
+
+  commentButton.onclick = function() {
+    commentsOpen = !commentsOpen;
+
+    commentInput.style.setProperty(
+      "display", commentsOpen ? "block" : "none", "important"
+    );
+    comments.style.setProperty(
+      "display", commentsOpen ? "block" : "none", "important"
+    );
+    sendCommentButton.style.setProperty(
+      "display", commentsOpen ? "inline-block" : "none", "important"
+    );
+    commentImageButton.style.setProperty(
+      "display", commentsOpen ? "inline-block" : "none", "important"
+    );
+
+    if (commentsOpen) commentInput.focus();
+  };
 
   data.comments.forEach(function(value) {
     const item = document.createElement("div");
@@ -557,18 +634,497 @@ function renderPost(data) {
     comments.appendChild(item);
   });
 
-  commentButton.onclick = function() {
+  // قراءة تعليقات المنشور مباشرة من Firestore
+  if (data.firestoreId) {
+    const commentsRef = db.collection("posts")
+      .doc(data.firestoreId)
+      .collection("comments");
+
+    post._commentReactionUnsubs = [];
+
+    post._commentsUnsubscribe = commentsRef
+      .orderBy("createdAt", "asc")
+      .onSnapshot(function(snapshot) {
+
+        commentButton.textContent = "💬 تعليق (" + snapshot.size + ")";
+
+        // إيقاف مستمعي التفاعلات السابقة قبل إعادة رسم التعليقات
+        (post._commentReactionUnsubs || []).forEach(function(unsubscribe) {
+          unsubscribe();
+        });
+        post._commentReactionUnsubs = [];
+
+        comments.querySelectorAll(".firestore-comment")
+          .forEach(function(item) {
+            item.remove();
+          });
+
+        snapshot.forEach(function(commentDoc) {
+          const commentData = commentDoc.data();
+
+          const item = document.createElement("div");
+          item.className = "comment firestore-comment";
+
+          const header = document.createElement("div");
+          header.style.cssText =
+            "display:flex;align-items:center;gap:8px;margin-bottom:5px;";
+
+          const commentAvatar = document.createElement("img");
+          commentAvatar.className = "profile-avatar";
+          commentAvatar.alt = "صورة صاحب التعليق";
+          commentAvatar.style.cssText =
+            "width:34px;height:34px;border-radius:50%;object-fit:cover;";
+
+          const commentAuthor = document.createElement("strong");
+          commentAuthor.textContent =
+            commentData.authorName || "عضو Souidania";
+
+          if (commentData.authorId && window.loadPostAvatar) {
+            window.loadPostAvatar(commentData.authorId, commentAvatar);
+          }
+
+          header.append(commentAvatar, commentAuthor);
+          item.appendChild(header);
+
+          if (commentData.text) {
+            const commentText = document.createElement("div");
+            commentText.textContent = commentData.text;
+            item.appendChild(commentText);
+          }
+
+          if (commentData.image) {
+            const commentImage = document.createElement("img");
+            commentImage.className = "comment-attachment-image";
+            commentImage.draggable = false;
+            commentImage.src = commentData.image;
+            commentImage.alt = "صورة مرفقة بالتعليق";
+            commentImage.style.cssText =
+              "display:block;max-width:100%;max-height:300px;" +
+              "object-fit:contain;border-radius:9px;margin-top:8px;";
+            item.appendChild(commentImage);
+          }
+
+
+// خيارات التعليق: المالك أو المدير
+(async function() {
+  const currentCommentUser = auth.currentUser;
+  if (!currentCommentUser) return;
+
+  const isCommentOwner =
+    currentCommentUser.uid === commentData.authorId;
+
+  let isCommentAdmin = false;
+
+  if (!isCommentOwner) {
+    try {
+      const userDoc = await db.collection("users")
+        .doc(currentCommentUser.uid).get();
+
+      isCommentAdmin =
+        userDoc.exists && userDoc.data().role === "admin";
+    } catch (error) {
+      console.error("Comment admin check error:", error);
+      return;
+    }
+  }
+
+  if (!isCommentOwner && !isCommentAdmin) return;
+
+  const commentControls = document.createElement("div");
+  commentControls.style.cssText =
+    "display:none;gap:8px;flex-wrap:wrap;margin-top:8px;" +
+    "padding:9px;background:#f0f2f5;border-radius:10px;";
+
+  const deleteCommentButton = document.createElement("button");
+  deleteCommentButton.type = "button";
+  deleteCommentButton.textContent = "🗑️ حذف التعليق";
+
+  deleteCommentButton.onclick = async function() {
+    if (!confirm("هل تريد حذف هذا التعليق نهائياً؟")) return;
+    deleteCommentButton.disabled = true;
+    try {
+      await commentDoc.ref.delete();
+    } catch (error) {
+      console.error("Delete comment error:", error);
+      alert("تعذر حذف التعليق: " + error.message);
+      deleteCommentButton.disabled = false;
+    }
+  };
+
+  if (isCommentOwner) {
+    const editCommentButton = document.createElement("button");
+    editCommentButton.type = "button";
+    editCommentButton.textContent = "✏️ تعديل النص";
+
+    const editImageButton = document.createElement("button");
+    editImageButton.type = "button";
+    editImageButton.textContent = "📷 تغيير الصورة";
+
+    const deleteImageButton = document.createElement("button");
+    deleteImageButton.type = "button";
+    deleteImageButton.textContent = "🗑️ حذف الصورة";
+
+    const editImageInput = document.createElement("input");
+    editImageInput.type = "file";
+    editImageInput.accept = "image/*";
+    editImageInput.style.display = "none";
+
+    editCommentButton.onclick = async function() {
+      const newText = prompt("عدّل نص التعليق:", commentData.text || "");
+      if (newText === null) return;
+
+      const cleanText = newText.trim();
+      if (!cleanText && !commentData.image) {
+        alert("لا يمكن ترك التعليق فارغاً دون صورة.");
+        return;
+      }
+
+      editCommentButton.disabled = true;
+      try {
+        await commentDoc.ref.update({ text: cleanText });
+      } catch (error) {
+        console.error("Edit comment error:", error);
+        alert("تعذر تعديل التعليق: " + error.message);
+      } finally {
+        editCommentButton.disabled = false;
+      }
+    };
+
+    editImageButton.onclick = function() {
+      editImageInput.click();
+    };
+
+    editImageInput.addEventListener("change", async function() {
+      const file = editImageInput.files && editImageInput.files[0];
+      if (!file) return;
+
+      if (!file.type.startsWith("image/") ||
+          file.size > 5 * 1024 * 1024) {
+        alert("اختر صورة صحيحة لا يتجاوز حجمها 5 ميغابايت.");
+        editImageInput.value = "";
+        return;
+      }
+
+      editImageButton.disabled = true;
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("upload_preset", "souidania_upload");
+
+        const response = await fetch(
+          "https://api.cloudinary.com/v1_1/vghj0j1e/image/upload",
+          { method: "POST", body: formData }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.secure_url ||
+            !result.secure_url.startsWith(
+              "https://res.cloudinary.com/vghj0j1e/image/upload/"
+            )) {
+          throw new Error(result.error?.message || "فشل رفع الصورة.");
+        }
+
+        await commentDoc.ref.update({ image: result.secure_url });
+        editImageInput.value = "";
+      } catch (error) {
+        console.error("Edit comment image error:", error);
+        alert("تعذر تغيير الصورة: " + error.message);
+      } finally {
+        editImageButton.disabled = false;
+      }
+    });
+
+    deleteImageButton.onclick = async function() {
+      if (!commentData.text || !commentData.text.trim()) {
+        if (!confirm("التعليق بلا نص. هل تريد حذفه كاملاً؟")) return;
+        try {
+          await commentDoc.ref.delete();
+        } catch (error) {
+          alert("تعذر حذف التعليق: " + error.message);
+        }
+        return;
+      }
+
+      if (!confirm("هل تريد حذف الصورة من التعليق؟")) return;
+
+      deleteImageButton.disabled = true;
+      try {
+        await commentDoc.ref.update({
+          image: firebase.firestore.FieldValue.delete()
+        });
+      } catch (error) {
+        console.error("Delete comment image error:", error);
+        alert("تعذر حذف الصورة: " + error.message);
+        deleteImageButton.disabled = false;
+      }
+    };
+
+    commentControls.append(
+      editCommentButton,
+      editImageButton,
+      deleteImageButton,
+      editImageInput
+    );
+  }
+
+  commentControls.appendChild(deleteCommentButton);
+  item.appendChild(commentControls);
+
+  // الضغط المطوّل يُظهر القائمة ويمنع قائمة المتصفح
+  const menuTrigger =
+    item.querySelector(".comment-attachment-image");
+
+  if (menuTrigger) {
+
+  menuTrigger.addEventListener("contextmenu", function(event) {
+    event.preventDefault();
+  });
+
+  if (menuTrigger.tagName === "IMG") {
+    menuTrigger.style.webkitTouchCallout = "none";
+    menuTrigger.style.userSelect = "none";
+    menuTrigger.style.webkitUserSelect = "none";
+  }
+
+  let commentLongPressTimer = null;
+
+  menuTrigger.addEventListener("pointerdown", function(event) {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+
+    clearTimeout(commentLongPressTimer);
+    commentLongPressTimer = setTimeout(function() {
+      commentControls.style.display = "flex";
+    }, 550);
+  });
+
+  ["pointerup", "pointercancel", "pointerleave"].forEach(function(name) {
+    menuTrigger.addEventListener(name, function() {
+      clearTimeout(commentLongPressTimer);
+    });
+  });
+  }
+})();
+// تفاعلات التعليق بأسلوب فيسبوك
+          const reactionTypes = ["👍", "❤️", "😂", "😢", "😡", "😮"];
+          let currentUserReaction = null;
+          const counts = {};
+          reactionTypes.forEach(e => counts[e] = 0);
+
+          const reactionArea = document.createElement("div");
+          reactionArea.style.cssText = "position:relative;display:inline-block;margin-top:10px;";
+
+          const likeButton = document.createElement("button");
+          likeButton.type = "button";
+          likeButton.textContent = "👍 أعجبني 0";
+          likeButton.style.cssText = "border:1px solid #ddd;border-radius:22px;padding:9px 15px;background:#f5f5f5;cursor:pointer;font-size:14px;";
+
+          const picker = document.createElement("div");
+          picker.style.cssText = "position:absolute;bottom:calc(100% + 9px);right:0;display:none;flex-direction:row;gap:5px;padding:8px;background:white;border:1px solid #ddd;border-radius:30px;box-shadow:0 3px 12px #0003;z-index:9999;white-space:nowrap;";
+
+          async function saveCommentReaction(emoji) {
+            const user = auth.currentUser;
+            if (!user) {
+              alert("سجّل الدخول أولاً للتفاعل مع التعليق.");
+              return;
+            }
+            likeButton.disabled = true;
+            try {
+              const ref = commentDoc.ref.collection("reactions").doc(user.uid);
+              if (!emoji) await ref.delete();
+              else await ref.set({reaction: emoji});
+              picker.style.display = "none";
+            } catch (error) {
+              console.error("Comment reaction error:", error);
+              alert("تعذر حفظ التفاعل: " + error.message);
+            } finally {
+              likeButton.disabled = false;
+            }
+          }
+
+          reactionTypes.forEach(function(emoji) {
+            const b = document.createElement("button");
+            b.type = "button";
+            b.textContent = emoji;
+            b.style.cssText = "border:0;border-radius:50%;width:38px;height:38px;font-size:23px;background:#f5f5f5;cursor:pointer;";
+            b.onclick = function(event) {
+              event.stopPropagation();
+              saveCommentReaction(emoji);
+            };
+            picker.appendChild(b);
+          });
+
+          let longPressTimer = null;
+          let longPressTriggered = false;
+
+          likeButton.addEventListener("pointerdown", function(event) {
+            if (event.pointerType === "mouse" && event.button !== 0) return;
+            longPressTriggered = false;
+            clearTimeout(longPressTimer);
+            longPressTimer = setTimeout(function() {
+              longPressTriggered = true;
+              picker.style.display = "flex";
+            }, 500);
+          });
+
+          function cancelLongPress() {
+            clearTimeout(longPressTimer);
+          }
+
+          likeButton.addEventListener("pointerup", cancelLongPress);
+          likeButton.addEventListener("pointercancel", cancelLongPress);
+          likeButton.addEventListener("pointerleave", cancelLongPress);
+
+          likeButton.onclick = function() {
+            if (longPressTriggered) {
+              longPressTriggered = false;
+              return;
+            }
+            saveCommentReaction(currentUserReaction === "👍" ? null : "👍");
+          };
+
+          reactionArea.appendChild(likeButton);
+          reactionArea.appendChild(picker);
+          item.appendChild(reactionArea);
+
+          // إظهار التعليق داخل قائمة تعليقات المنشور
+          comments.appendChild(item);
+
+          const reactionsUnsubscribe = commentDoc.ref
+            .collection("reactions")
+            .onSnapshot(function(reactionsSnapshot) {
+              reactionTypes.forEach(e => counts[e] = 0);
+              currentUserReaction = null;
+              const user = auth.currentUser;
+              let total = 0;
+
+              reactionsSnapshot.forEach(function(doc) {
+                const data = doc.data();
+                if (counts[data.reaction] !== undefined) {
+                  counts[data.reaction]++;
+                  total++;
+                }
+                if (user && doc.id === user.uid) {
+                  currentUserReaction = data.reaction;
+                }
+              });
+
+              likeButton.textContent =
+                (currentUserReaction || "👍") + " أعجبني " + total;
+
+              likeButton.style.background = currentUserReaction ? "#dbeafe" : "#f5f5f5";
+              likeButton.style.borderColor = currentUserReaction ? "#1877f2" : "#ddd";
+              likeButton.style.color = currentUserReaction ? "#1877f2" : "#333";
+
+              const buttons = picker.querySelectorAll("button");
+              reactionTypes.forEach(function(emoji, index) {
+                buttons[index].style.background =
+                  emoji === currentUserReaction ? "#dbeafe" : "#f5f5f5";
+                buttons[index].style.outline =
+                  emoji === currentUserReaction ? "2px solid #1877f2" : "none";
+              });
+            }, function(error) {
+              console.error("Comment reactions listener error:", error);
+            });
+
+          post._commentReactionUnsubs.push(reactionsUnsubscribe);
+
+
+        });
+      }, function(error) {
+        console.error("Comments listener error:", error);
+      });
+  }
+
+  sendCommentButton.onclick = async function() {
     const value = commentInput.value.trim();
-    if (!value) return;
+    const imageFile = commentImageInput.files &&
+                      commentImageInput.files[0];
 
-    data.comments.push(value);
-    savePosts();
+    if (!value && !imageFile) return;
 
-    const item = document.createElement("div");
-    item.className = "comment";
-    item.textContent = value;
-    comments.appendChild(item);
-    commentInput.value = "";
+    if (imageFile &&
+        (!imageFile.type.startsWith("image/") ||
+         imageFile.size > 5 * 1024 * 1024)) {
+      alert("اختر صورة صحيحة لا يتجاوز حجمها 5 ميغابايت.");
+      return;
+    }
+
+    // الحفاظ على التعليقات المحلية القديمة
+    if (!data.firestoreId) {
+      if (imageFile) {
+        alert("إرفاق الصور متاح حالياً للتعليقات المحفوظة في Firestore.");
+        return;
+      }
+      data.comments.push(value);
+      savePosts();
+
+      const item = document.createElement("div");
+      item.className = "comment";
+      item.textContent = value;
+      comments.appendChild(item);
+      commentInput.value = "";
+      return;
+    }
+
+    const user = auth.currentUser;
+    if (!user) {
+      alert("سجّل الدخول أولاً لإضافة تعليق.");
+      return;
+    }
+
+    sendCommentButton.disabled = true;
+
+    try {
+      let imageUrl = "";
+
+      if (imageFile) {
+        const formData = new FormData();
+        formData.append("file", imageFile);
+        formData.append("upload_preset", "souidania_upload");
+
+        const response = await fetch(
+          "https://api.cloudinary.com/v1_1/vghj0j1e/image/upload",
+          { method: "POST", body: formData }
+        );
+
+        const result = await response.json();
+
+        if (!response.ok || !result.secure_url ||
+            !result.secure_url.startsWith(
+              "https://res.cloudinary.com/vghj0j1e/image/upload/"
+            )) {
+          throw new Error(
+            result.error?.message || "فشل رفع صورة التعليق."
+          );
+        }
+
+        imageUrl = result.secure_url;
+      }
+
+      const commentData = {
+        authorId: user.uid,
+        authorName: user.displayName || user.email.split("@")[0],
+        text: value,
+        createdAt: firebase.firestore.FieldValue.serverTimestamp()
+      };
+
+      if (imageUrl) commentData.image = imageUrl;
+
+      await db.collection("posts")
+        .doc(data.firestoreId)
+        .collection("comments")
+        .add(commentData);
+
+      commentInput.value = "";
+      commentImageInput.value = "";
+
+    } catch (error) {
+      console.error("Add comment error:", error);
+      alert("تعذر حفظ التعليق: " + error.message);
+    } finally {
+      sendCommentButton.disabled = false;
+    }
   };
 
 const deleteButton = document.createElement("button");
@@ -725,6 +1281,131 @@ postMenu.appendChild(menuButton);
 menuOverlay.appendChild(menuItems);
 menuItems.append(closeMenuButton, editButton);
 
+// خيارات صورة المنشور: لصاحب المنشور فقط
+if (data.image) {
+  const changePostImageButton = document.createElement("button");
+  changePostImageButton.type = "button";
+  changePostImageButton.textContent = "🖼️ تغيير صورة المنشور";
+
+  const removePostImageButton = document.createElement("button");
+  removePostImageButton.type = "button";
+  removePostImageButton.textContent = "🗑️ حذف صورة المنشور";
+
+  const postImageInput = document.createElement("input");
+  postImageInput.type = "file";
+  postImageInput.accept = "image/*";
+  postImageInput.style.display = "none";
+  post.appendChild(postImageInput);
+
+  changePostImageButton.onclick = function() {
+    const user = auth.currentUser;
+    if (!user || user.uid !== data.authorId || !data.firestoreId) {
+      alert("تغيير صورة المنشور متاح لصاحبه فقط.");
+      return;
+    }
+    postImageInput.click();
+  };
+
+  postImageInput.addEventListener("change", async function() {
+    const file = postImageInput.files && postImageInput.files[0];
+    if (!file) return;
+
+    const user = auth.currentUser;
+    if (!user || user.uid !== data.authorId || !data.firestoreId) {
+      alert("تغيير صورة المنشور متاح لصاحبه فقط.");
+      postImageInput.value = "";
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      alert("اختر ملف صورة صالحاً.");
+      postImageInput.value = "";
+      return;
+    }
+
+    changePostImageButton.disabled = true;
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("upload_preset", "souidania_upload");
+
+      const response = await fetch(
+        "https://api.cloudinary.com/v1_1/vghj0j1e/image/upload",
+        { method: "POST", body: formData }
+      );
+
+      const result = await response.json();
+
+      if (!response.ok || !result.secure_url ||
+          !result.secure_url.startsWith(
+            "https://res.cloudinary.com/vghj0j1e/image/upload/"
+          )) {
+        throw new Error(result.error?.message || "فشل رفع الصورة.");
+      }
+
+      await db.collection("posts")
+        .doc(data.firestoreId)
+        .update({ image: result.secure_url });
+
+      data.image = result.secure_url;
+
+      const currentPhoto = post.querySelector(".post-media img");
+      if (currentPhoto) currentPhoto.src = result.secure_url;
+
+      menuOverlay.style.display = "none";
+      alert("تم تغيير صورة المنشور بنجاح.");
+    } catch (error) {
+      console.error("Change post image error:", error);
+      alert("تعذر تغيير الصورة: " + error.message);
+    } finally {
+      changePostImageButton.disabled = false;
+      postImageInput.value = "";
+    }
+  });
+
+  removePostImageButton.onclick = async function() {
+    const user = auth.currentUser;
+    if (!user || user.uid !== data.authorId || !data.firestoreId) {
+      alert("حذف صورة المنشور متاح لصاحبه فقط.");
+      return;
+    }
+
+    if (!data.image) {
+      alert("لا توجد صورة لحذفها.");
+      return;
+    }
+
+    if (!confirm("هل تريد حذف صورة المنشور فقط؟ سيبقى النص والتعليقات والإعجابات.")) {
+      return;
+    }
+
+    removePostImageButton.disabled = true;
+
+    try {
+      await db.collection("posts")
+        .doc(data.firestoreId)
+        .update({
+          image: firebase.firestore.FieldValue.delete()
+        });
+
+      data.image = "";
+      const currentPhoto = post.querySelector(".post-media img");
+      if (currentPhoto) currentPhoto.remove();
+
+      menuOverlay.style.display = "none";
+      alert("تم حذف صورة المنشور فقط.");
+    } catch (error) {
+      console.error("Remove post image error:", error);
+      alert("تعذر حذف الصورة: " + error.message);
+    } finally {
+      removePostImageButton.disabled = false;
+    }
+  };
+
+  menuItems.append(changePostImageButton, removePostImageButton);
+}
+
 
 const repostButton = document.createElement("button");
 repostButton.type = "button";
@@ -810,7 +1491,7 @@ authorRow.append(avatar, author, postMenu);
 
 
 
-post.append(authorRow, content, media, actions, commentInput, comments);
+post.append(authorRow, content, media, actions, commentInput, commentImageButton, commentImageInput, sendCommentButton, comments);
 post.appendChild(menuOverlay);
 
 if (data.isRepost && data.repostOf) {
@@ -1200,7 +1881,12 @@ db.collection("posts").orderBy("createdAt", "asc").onSnapshot(snapshot => {
       const element = document.querySelector(
         '[data-firestore-id="' + postId + '"]'
       );
-      if (element) element.remove();
+      if (element) {
+        if (typeof element._commentsUnsubscribe === "function") {
+          element._commentsUnsubscribe();
+        }
+        element.remove();
+      }
       renderedFirestorePostIds.delete(postId);
     }
   });
