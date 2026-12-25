@@ -67,7 +67,39 @@ button {
   color: #1877f2;
 }
 .name { font-weight: bold; color: #1877f2; }
-.comment { background: #f0f2f5; padding: 9px; border-radius: 8px; margin-top: 7px; }
+
+.comment {
+  background: #f0f2f5;
+  padding: 10px 12px;
+  border-radius: 18px;
+  margin-top: 10px;
+  overflow-wrap: anywhere;
+}
+
+.firestore-comment {
+  position: relative;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.firestore-comment .profile-avatar {
+  width: 36px !important;
+  height: 36px !important;
+  min-width: 36px !important;
+  flex-shrink: 0;
+  border-radius: 50% !important;
+  object-fit: cover !important;
+}
+
+.firestore-comment strong {
+  font-size: 14px;
+  color: #050505;
+}
+
+.firestore-comment .comment-attachment-image {
+  border-radius: 12px !important;
+}
+
 
 .reaction-buttons {
   display: flex !important;
@@ -916,7 +948,7 @@ function renderPost(data) {
 
           const likeButton = document.createElement("button");
           likeButton.type = "button";
-          likeButton.textContent = "👍 أعجبني 0";
+          likeButton.textContent = "👍";
           likeButton.style.cssText = "border:1px solid #ddd;border-radius:22px;padding:9px 15px;background:#f5f5f5;cursor:pointer;font-size:14px;";
 
           const picker = document.createElement("div");
@@ -1010,7 +1042,7 @@ function renderPost(data) {
               });
 
               likeButton.textContent =
-                (currentUserReaction || "👍") + " أعجبني " + total;
+                (currentUserReaction || "👍");
 
               likeButton.style.background = currentUserReaction ? "#dbeafe" : "#f5f5f5";
               likeButton.style.borderColor = currentUserReaction ? "#1877f2" : "#ddd";
@@ -1763,18 +1795,30 @@ window.loadPostAvatar = async function(uid, img) {
 async function ensurePublicProfile(user) {
   const ref = db.collection("publicProfiles").doc(user.uid);
   const snap = await ref.get();
+
+  const validPhotoURL = user.photoURL &&
+    user.photoURL.startsWith(
+      "https://res.cloudinary.com/vghj0j1e/image/upload/"
+    );
+
   if (!snap.exists) {
     const profile = {
       displayName: user.displayName || user.email.split("@")[0],
       createdAt: firebase.firestore.FieldValue.serverTimestamp()
     };
-    if (user.photoURL && user.photoURL.startsWith(
-      "https://res.cloudinary.com/vghj0j1e/image/upload/"
-    )) profile.photoURL = user.photoURL;
+
+    if (validPhotoURL) profile.photoURL = user.photoURL;
+
     await ref.set(profile);
+  } else {
+    const existingPhotoURL = snap.data().photoURL || "";
+
+    if (!existingPhotoURL && validPhotoURL) {
+      await ref.update({photoURL: user.photoURL});
+      profilePhotoCache.set(user.uid, user.photoURL);
+    }
   }
 }
-
 window.uploadProfilePhoto = async function() {
   const user = auth.currentUser;
   const input = document.getElementById("profile-photo-input");
