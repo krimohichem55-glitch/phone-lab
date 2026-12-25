@@ -1123,27 +1123,52 @@ function renderPost(data) {
                 const replyActions = document.createElement("div");
                 replyActions.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:5px;";
 
-                const replyReactionTypes = ["👍", "❤️", "😂", "😢", "😡", "😮"];
+
+                const replyReactionTypes = ["👍", "❤️", "🥰", "😂", "😮", "😢", "😡"];
+
+                const replyLikeButton = document.createElement("button");
+                replyLikeButton.type = "button";
+                replyLikeButton.textContent = "👍";
+                replyLikeButton.style.cssText =
+                  "border:0;background:transparent;color:#65676b;border-radius:15px;padding:4px 9px;font-size:13px;cursor:pointer;font-weight:600;";
+
+                const replyPicker = document.createElement("div");
+                replyPicker.style.cssText =
+                  "display:none;position:absolute;bottom:35px;right:0;z-index:9999;background:white;border-radius:30px;padding:7px 9px;box-shadow:0 2px 12px rgba(0,0,0,.22);white-space:nowrap;";
+
+                replyActions.style.position = "relative";
+                replyActions.appendChild(replyLikeButton);
+                replyActions.appendChild(replyPicker);
+
                 const replyReactionButtons = {};
+                let replyPressTimer = null;
+                let replyLongPressed = false;
 
                 replyReactionTypes.forEach(function(emoji) {
                   const reactionButton = document.createElement("button");
                   reactionButton.type = "button";
                   reactionButton.textContent = emoji;
                   reactionButton.style.cssText =
-                    "border:1px solid #ddd;background:white;border-radius:14px;padding:3px 7px;font-size:12px;cursor:pointer;";
-                  replyActions.appendChild(reactionButton);
+                    "border:0;background:transparent;padding:3px 4px;font-size:23px;cursor:pointer;";
+
+                  replyPicker.appendChild(reactionButton);
                   replyReactionButtons[emoji] = reactionButton;
 
-                  reactionButton.addEventListener("click", async function() {
+                  reactionButton.addEventListener("click", async function(event) {
+                    event.stopPropagation();
+
+                    replyPicker.style.display = "none";
+
                     const currentUser = auth.currentUser;
                     if (!currentUser) {
                       alert("سجّل الدخول أولاً للتفاعل.");
                       return;
                     }
+
                     try {
                       const reactionRef = replyDoc.ref.collection("reactions").doc(currentUser.uid);
                       const existing = await reactionRef.get();
+
                       if (existing.exists && existing.data().reaction === emoji) {
                         await reactionRef.delete();
                       } else {
@@ -1154,6 +1179,59 @@ function renderPost(data) {
                       alert("تعذر تسجيل التفاعل.");
                     }
                   });
+                });
+
+                replyLikeButton.addEventListener("pointerdown", function() {
+                  replyLongPressed = false;
+                  clearTimeout(replyPressTimer);
+
+                  replyPressTimer = setTimeout(function() {
+                    replyLongPressed = true;
+                    replyPicker.style.display = "block";
+                  }, 500);
+                });
+
+                function cancelReplyPress() {
+                  clearTimeout(replyPressTimer);
+                }
+
+                replyLikeButton.addEventListener("pointerup", cancelReplyPress);
+                replyLikeButton.addEventListener("pointerleave", cancelReplyPress);
+                replyLikeButton.addEventListener("pointercancel", cancelReplyPress);
+
+                replyLikeButton.addEventListener("click", async function(event) {
+                  event.stopPropagation();
+
+                  if (replyLongPressed) {
+                    replyLongPressed = false;
+                    return;
+                  }
+
+                  const currentUser = auth.currentUser;
+                  if (!currentUser) {
+                    alert("سجّل الدخول أولاً للتفاعل.");
+                    return;
+                  }
+
+                  try {
+                    const reactionRef = replyDoc.ref.collection("reactions").doc(currentUser.uid);
+                    const existing = await reactionRef.get();
+
+                    if (existing.exists && existing.data().reaction === "👍") {
+                      await reactionRef.delete();
+                    } else {
+                      await reactionRef.set({ reaction: "👍" });
+                    }
+                  } catch (error) {
+                    console.error("Reply reaction error:", error);
+                    alert("تعذر تسجيل التفاعل.");
+                  }
+                });
+
+                document.addEventListener("click", function(event) {
+                  if (!replyActions.contains(event.target)) {
+                    replyPicker.style.display = "none";
+                  }
                 });
 
                 replyBody.append(replyAuthor, replyText, replyActions);
@@ -1235,13 +1313,15 @@ function renderPost(data) {
                       }
                     });
 
-                    replyReactionTypes.forEach(function(emoji) {
-                      const count = totals[emoji] || 0;
-                      const button = replyReactionButtons[emoji];
-                      button.textContent = emoji + (count ? " " + count : "");
-                      button.style.background = myReaction === emoji ? "#dbeafe" : "#fff";
-                      button.style.borderColor = myReaction === emoji ? "#1877f2" : "#ddd";
-                    });
+                    const totalReactions = Object.values(totals).reduce(function(a, b) {
+                      return a + b;
+                    }, 0);
+
+                    replyLikeButton.textContent =
+                      (myReaction || "👍") + (totalReactions ? " " + totalReactions : "");
+
+                    replyLikeButton.style.color =
+                      myReaction ? "#1877f2" : "#65676b";
                   }, function(error) {
                     console.error("Reply reactions listener error:", error);
                   });
