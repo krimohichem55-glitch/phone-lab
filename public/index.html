@@ -1134,7 +1134,7 @@ function renderPost(data) {
 
                 const replyPicker = document.createElement("div");
                 replyPicker.style.cssText =
-                  "display:none;position:absolute;bottom:35px;right:0;z-index:9999;background:white;border-radius:30px;padding:7px 9px;box-shadow:0 2px 12px rgba(0,0,0,.22);white-space:nowrap;";
+                  "display:none !important;position:absolute;bottom:35px;right:0;z-index:9999;background:white;border-radius:30px;padding:7px 9px;box-shadow:0 2px 12px rgba(0,0,0,.22);white-space:nowrap;";
 
                 replyActions.style.position = "relative";
                 replyActions.appendChild(replyLikeButton);
@@ -1157,7 +1157,7 @@ function renderPost(data) {
                   reactionButton.addEventListener("click", async function(event) {
                     event.stopPropagation();
 
-                    replyPicker.style.display = "none";
+                    replyPicker.style.setProperty("display", "none", "important");
 
                     const currentUser = auth.currentUser;
                     if (!currentUser) {
@@ -1187,7 +1187,7 @@ function renderPost(data) {
 
                   replyPressTimer = setTimeout(function() {
                     replyLongPressed = true;
-                    replyPicker.style.display = "block";
+                    replyPicker.style.setProperty("display", "block", "important");
                   }, 500);
                 });
 
@@ -1230,7 +1230,7 @@ function renderPost(data) {
 
                 document.addEventListener("click", function(event) {
                   if (!replyActions.contains(event.target)) {
-                    replyPicker.style.display = "none";
+                    replyPicker.style.setProperty("display", "none", "important");
                   }
                 });
 
