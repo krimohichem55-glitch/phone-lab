@@ -309,6 +309,78 @@ textarea, input {
   direction: rtl;
 }
 
+
+/* شريط الرد الثابت على طريقة Souidania */
+#souidania-reply-composer {
+  display: none;
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 100000;
+  background: #fff;
+  border-top: 1px solid #ddd;
+  box-shadow: 0 -3px 14px #0002;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+}
+
+#souidania-reply-composer .reply-heading {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  font-size: 13px;
+  color: #65676b;
+}
+
+#souidania-reply-composer .reply-mention {
+  color: #1877f2;
+  font-weight: bold;
+}
+
+#souidania-reply-composer .reply-input-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #f0f2f5;
+  border: 1px solid #ddd;
+  border-radius: 24px;
+  padding: 3px 8px;
+}
+
+#souidania-reply-composer input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  margin: 0;
+  padding: 10px 6px;
+  font-size: 16px;
+}
+
+#souidania-reply-composer button {
+  flex-shrink: 0;
+  margin: 0;
+}
+
+#souidania-reply-composer .reply-send {
+  background: #1877f2;
+  color: white;
+  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  font-size: 19px;
+}
+
+#souidania-reply-composer .reply-cancel {
+  background: transparent;
+  color: #1877f2;
+  padding: 2px 5px;
+  font-size: 13px;
+}
+
 </style>
 </head>
 <body>
@@ -333,6 +405,26 @@ textarea, input {
 </div>
 
 <div id="posts"></div>
+
+<div id="souidania-reply-composer">
+  <div class="reply-heading">
+    <span id="reply-heading-text">رد على التعليق</span>
+    <span>·</span>
+    <button type="button" class="reply-cancel" id="reply-cancel">إلغاء</button>
+  </div>
+  <div class="reply-input-row">
+    <span class="reply-mention" id="reply-mention"></span>
+    <input
+      type="text"
+      id="reply-text-input"
+      placeholder="اكتب رداً..."
+      enterkeyhint="send"
+      maxlength="2000"
+    >
+    <button type="button" class="reply-send" id="reply-send" aria-label="إرسال الرد">➤</button>
+  </div>
+</div>
+
 
 </div>
 
@@ -673,6 +765,8 @@ function renderPost(data) {
       .collection("comments");
 
     post._commentReactionUnsubs = [];
+    post._commentReplyUnsubs = [];
+    post._replyReactionUnsubs = [];
 
     post._commentsUnsubscribe = commentsRef
       .orderBy("createdAt", "asc")
@@ -685,6 +779,16 @@ function renderPost(data) {
           unsubscribe();
         });
         post._commentReactionUnsubs = [];
+
+        (post._commentReplyUnsubs || []).forEach(function(unsubscribe) {
+          unsubscribe();
+        });
+        post._commentReplyUnsubs = [];
+
+        (post._replyReactionUnsubs || []).forEach(function(unsubscribe) {
+          unsubscribe();
+        });
+        post._replyReactionUnsubs = [];
 
         comments.querySelectorAll(".firestore-comment")
           .forEach(function(item) {
@@ -937,7 +1041,227 @@ function renderPost(data) {
   });
   }
 })();
-// تفاعلات التعليق بأسلوب فيسبوك
+
+          // عرض الردود أسفل التعليق
+          const repliesSection = document.createElement("div");
+          repliesSection.className = "comment-replies";
+          repliesSection.style.cssText = "margin:6px 12px 10px 45px;";
+
+          const repliesToggle = document.createElement("button");
+          repliesToggle.type = "button";
+          repliesToggle.textContent = "عرض الردود";
+          repliesToggle.style.cssText =
+            "border:0;background:transparent;color:#1877f2;padding:7px 0;cursor:pointer;font-size:13px;";
+
+          const repliesList = document.createElement("div");
+          repliesList.style.display = "none";
+
+          let repliesVisible = false;
+
+          repliesToggle.addEventListener("click", function() {
+            repliesVisible = !repliesVisible;
+            repliesList.style.display = repliesVisible ? "block" : "none";
+            repliesToggle.textContent = repliesVisible
+              ? "إخفاء الردود"
+              : "عرض الردود (" + (repliesList.childElementCount) + ")";
+          });
+
+          repliesSection.append(repliesToggle, repliesList);
+          item.appendChild(repliesSection);
+
+          let replyReactionUnsubs = [];
+
+          const repliesUnsubscribe = commentDoc.ref
+            .collection("replies")
+            .orderBy("createdAt", "asc")
+            .onSnapshot(function(repliesSnapshot) {
+              replyReactionUnsubs.forEach(function(unsubscribe) {
+                unsubscribe();
+              });
+              replyReactionUnsubs = [];
+
+              repliesList.innerHTML = "";
+
+              const replyCount = repliesSnapshot.size;
+              repliesToggle.textContent = repliesVisible
+                ? "إخفاء الردود (" + replyCount + ")"
+                : "عرض الردود (" + replyCount + ")";
+              repliesToggle.style.display = replyCount ? "inline-block" : "none";
+
+              repliesSnapshot.forEach(function(replyDoc) {
+                const replyData = replyDoc.data();
+                const replyItem = document.createElement("div");
+                replyItem.className = "firestore-reply";
+                replyItem.style.cssText =
+                  "display:flex;align-items:flex-start;gap:8px;margin:8px 0;padding:9px;background:#f0f2f5;border-radius:12px;";
+
+                const replyAvatar = document.createElement("img");
+                replyAvatar.alt = "";
+                replyAvatar.style.cssText =
+                  "width:32px;height:32px;border-radius:50%;object-fit:cover;flex-shrink:0;";
+                if (replyData.authorId && window.loadPostAvatar) {
+                  window.loadPostAvatar(replyData.authorId, replyAvatar);
+                }
+
+                const replyBody = document.createElement("div");
+                replyBody.style.cssText = "min-width:0;flex:1;";
+
+                const replyAuthor = document.createElement("strong");
+                replyAuthor.textContent = replyData.authorName || "عضو Souidania";
+                replyAuthor.style.cssText = "display:block;font-size:13px;margin-bottom:3px;";
+
+                const replyText = document.createElement("div");
+                replyText.style.cssText = "font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;";
+
+                const replyMention = document.createElement("span");
+                replyMention.textContent = "@" + (replyData.replyToAuthorName || commentData.authorName || "");
+                replyMention.style.cssText = "color:#1877f2;font-weight:bold;margin-left:4px;";
+
+                replyText.appendChild(replyMention);
+                replyText.appendChild(document.createTextNode(replyData.text || ""));
+
+                const replyActions = document.createElement("div");
+                replyActions.style.cssText = "display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:5px;";
+
+                const replyReactionTypes = ["👍", "❤️", "😂", "😢", "😡", "😮"];
+                const replyReactionButtons = {};
+
+                replyReactionTypes.forEach(function(emoji) {
+                  const reactionButton = document.createElement("button");
+                  reactionButton.type = "button";
+                  reactionButton.textContent = emoji;
+                  reactionButton.style.cssText =
+                    "border:1px solid #ddd;background:white;border-radius:14px;padding:3px 7px;font-size:12px;cursor:pointer;";
+                  replyActions.appendChild(reactionButton);
+                  replyReactionButtons[emoji] = reactionButton;
+
+                  reactionButton.addEventListener("click", async function() {
+                    const currentUser = auth.currentUser;
+                    if (!currentUser) {
+                      alert("سجّل الدخول أولاً للتفاعل.");
+                      return;
+                    }
+                    try {
+                      const reactionRef = replyDoc.ref.collection("reactions").doc(currentUser.uid);
+                      const existing = await reactionRef.get();
+                      if (existing.exists && existing.data().reaction === emoji) {
+                        await reactionRef.delete();
+                      } else {
+                        await reactionRef.set({ reaction: emoji });
+                      }
+                    } catch (error) {
+                      console.error("Reply reaction error:", error);
+                      alert("تعذر تسجيل التفاعل.");
+                    }
+                  });
+                });
+
+                replyBody.append(replyAuthor, replyText, replyActions);
+                replyItem.append(replyAvatar, replyBody);
+                repliesList.appendChild(replyItem);
+
+                // تعديل الرد لصاحبه وحذفه لصاحبه أو المدير
+                (async function() {
+                  const currentUser = auth.currentUser;
+                  if (!currentUser) return;
+
+                  const isReplyOwner = currentUser.uid === replyData.authorId;
+                  let isReplyAdmin = false;
+
+                  if (!isReplyOwner) {
+                    try {
+                      const userDoc = await db.collection("users").doc(currentUser.uid).get();
+                      isReplyAdmin = userDoc.exists && userDoc.data().role === "admin";
+                    } catch (error) {
+                      console.error("Reply permission check error:", error);
+                    }
+                  }
+
+                  if (!isReplyOwner && !isReplyAdmin) return;
+
+                  if (isReplyOwner) {
+                    const editReplyButton = document.createElement("button");
+                    editReplyButton.type = "button";
+                    editReplyButton.textContent = "تعديل";
+                    editReplyButton.style.cssText =
+                      "border:0;background:transparent;color:#1877f2;font-size:12px;cursor:pointer;";
+                    editReplyButton.onclick = async function() {
+                      const newText = prompt("عدّل نص الرد:", replyData.text || "");
+                      if (newText === null) return;
+                      const cleanText = newText.trim();
+                      if (!cleanText) {
+                        alert("لا يمكن ترك الرد فارغاً.");
+                        return;
+                      }
+                      try {
+                        await replyDoc.ref.update({ text: cleanText });
+                      } catch (error) {
+                        console.error("Edit reply error:", error);
+                        alert("تعذر تعديل الرد: " + error.message);
+                      }
+                    };
+                    replyActions.appendChild(editReplyButton);
+                  }
+
+                  const deleteReplyButton = document.createElement("button");
+                  deleteReplyButton.type = "button";
+                  deleteReplyButton.textContent = "حذف";
+                  deleteReplyButton.style.cssText =
+                    "border:0;background:transparent;color:#e53935;font-size:12px;cursor:pointer;";
+                  deleteReplyButton.onclick = async function() {
+                    if (!confirm("هل تريد حذف هذا الرد؟")) return;
+                    try {
+                      await replyDoc.ref.delete();
+                    } catch (error) {
+                      console.error("Delete reply error:", error);
+                      alert("تعذر حذف الرد: " + error.message);
+                    }
+                  };
+                  replyActions.appendChild(deleteReplyButton);
+                })();
+
+                // متابعة تفاعلات هذا الرد
+                const replyReactionsUnsubscribe = replyDoc.ref
+                  .collection("reactions")
+                  .onSnapshot(function(reactionSnapshot) {
+                    const totals = {};
+                    let myReaction = null;
+
+                    reactionSnapshot.forEach(function(reactionDoc) {
+                      const reaction = reactionDoc.data().reaction;
+                      totals[reaction] = (totals[reaction] || 0) + 1;
+                      if (auth.currentUser && reactionDoc.id === auth.currentUser.uid) {
+                        myReaction = reaction;
+                      }
+                    });
+
+                    replyReactionTypes.forEach(function(emoji) {
+                      const count = totals[emoji] || 0;
+                      const button = replyReactionButtons[emoji];
+                      button.textContent = emoji + (count ? " " + count : "");
+                      button.style.background = myReaction === emoji ? "#dbeafe" : "#fff";
+                      button.style.borderColor = myReaction === emoji ? "#1877f2" : "#ddd";
+                    });
+                  }, function(error) {
+                    console.error("Reply reactions listener error:", error);
+                  });
+
+                replyReactionUnsubs.push(replyReactionsUnsubscribe);
+              });
+            }, function(error) {
+              console.error("Replies listener error:", error);
+            });
+
+          post._commentReplyUnsubs.push(repliesUnsubscribe);
+          post._replyReactionUnsubs.push(function() {
+            replyReactionUnsubs.forEach(function(unsubscribe) {
+              unsubscribe();
+            });
+            replyReactionUnsubs = [];
+          });
+
+          // تفاعلات التعليق بأسلوب فيسبوك
+
           const reactionTypes = ["👍", "❤️", "😂", "😢", "😡", "😮"];
           let currentUserReaction = null;
           const counts = {};
@@ -1018,6 +1342,17 @@ function renderPost(data) {
           reactionArea.appendChild(likeButton);
           reactionArea.appendChild(picker);
           item.appendChild(reactionArea);
+          const replyButton = document.createElement("button");
+          replyButton.type = "button";
+          replyButton.textContent = "↩ رد";
+          replyButton.style.cssText =
+            "border:0;background:transparent;color:#65676b;padding:9px 12px;margin-right:6px;cursor:pointer;font-size:14px;";
+          replyButton.addEventListener("click", function(event) {
+            event.stopPropagation();
+            openReplyComposer(commentDoc, commentData);
+          });
+          item.appendChild(replyButton);
+
 
           // إظهار التعليق داخل قائمة تعليقات المنشور
           comments.appendChild(item);
@@ -1773,6 +2108,96 @@ const firebaseConfig = {
 firebase.initializeApp(firebaseConfig);
 const auth = firebase.auth();
 const db = firebase.firestore();
+
+// نظام شريط الردود
+let activeReplyContext = null;
+
+const replyComposer = document.getElementById("souidania-reply-composer");
+const replyHeadingText = document.getElementById("reply-heading-text");
+const replyMention = document.getElementById("reply-mention");
+const replyTextInput = document.getElementById("reply-text-input");
+const replySendButton = document.getElementById("reply-send");
+const replyCancelButton = document.getElementById("reply-cancel");
+
+function openReplyComposer(commentDoc, commentData) {
+  if (!auth.currentUser) {
+    alert("سجّل الدخول أولاً للرد على التعليق.");
+    return;
+  }
+  if (!commentDoc || !commentDoc.ref) return;
+
+  const authorName = commentData.authorName || "عضو Souidania";
+
+  activeReplyContext = {
+    commentRef: commentDoc.ref,
+    commentDocId: commentDoc.id,
+    commentData: commentData
+  };
+
+  replyHeadingText.textContent = "رد على " + authorName;
+  replyMention.textContent = "@" + authorName;
+  replyTextInput.value = "";
+  replyComposer.style.display = "block";
+  replyTextInput.focus();
+}
+
+function closeReplyComposer() {
+  activeReplyContext = null;
+  replyTextInput.value = "";
+  replyMention.textContent = "";
+  replyComposer.style.display = "none";
+  replySendButton.disabled = false;
+}
+
+async function sendActiveReply() {
+  const context = activeReplyContext;
+  const user = auth.currentUser;
+  const text = replyTextInput.value.trim();
+
+  if (!context || !context.commentRef) return;
+  if (!user) {
+    alert("سجّل الدخول مجدداً.");
+    return;
+  }
+  if (!text) {
+    replyTextInput.focus();
+    return;
+  }
+
+  replySendButton.disabled = true;
+
+  try {
+    const commentData = context.commentData;
+
+    await context.commentRef.collection("replies").add({
+      authorId: user.uid,
+      authorName: user.displayName ||
+        (user.email ? user.email.split("@")[0] : "عضو Souidania"),
+      text: text,
+      replyToAuthorId: commentData.authorId || "",
+      replyToAuthorName: commentData.authorName || "عضو Souidania",
+      replyToCommentId: context.commentDocId,
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+
+    closeReplyComposer();
+  } catch (error) {
+    console.error("Send reply error:", error);
+    alert("تعذر إرسال الرد. تحقق من الاتصال وصلاحيات Firestore.");
+    replySendButton.disabled = false;
+  }
+}
+
+replySendButton.addEventListener("click", sendActiveReply);
+replyCancelButton.addEventListener("click", closeReplyComposer);
+
+replyTextInput.addEventListener("keydown", function(event) {
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    sendActiveReply();
+  }
+});
+
 
 
 const profilePhotoCache = new Map();
